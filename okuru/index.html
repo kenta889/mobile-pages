@@ -36,6 +36,10 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
 .lk{font-size:13px;margin:6px 12px 10px}.lk a{color:#1a4a7a}
 .box{background:#fff;margin:14px 12px;padding:12px;border-radius:10px;border:1px solid #e0e2e7}
 .hist{font-size:12.5px;color:#5a6270;line-height:1.7}
+.mk{display:flex;justify-content:flex-end;padding:0 12px 10px}
+.mk button,.mr button{font-size:13px;font-family:inherit;border:1px solid #c9d2dc;background:#fff;color:#5a6270;border-radius:14px;padding:5px 12px}
+.mr{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:#5a6270;padding:6px 0;border-top:1px solid #eef0f3}
+.mr:first-of-type{border-top:0}
 #bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #e0e2e7;padding:12px 16px;z-index:4}
 #go{width:100%;font-size:17px;font-weight:bold;padding:14px;border:0;border-radius:10px;background:#1a4a7a;color:#fff;font-family:inherit}
 #go:disabled{background:#b8c2cc}
@@ -96,12 +100,29 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
     return fetch(U + '?p=okuru_api&k=' + encodeURIComponent(K) + (q || ''), { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', redirect: 'follow' })
       .then(function (r) { return r.json(); });
   }
+  // 見送る／戻す（一覧の中で物件を items ⇔ miokuri に動かす。Mac が拾うまでの間も同じに見せる）
+  function mio(cc, pid, undo, at) {
+    var c = ((D && D.custs) || []).filter(function (x) { return x.c === cc; })[0]; if (!c) return;
+    c.miokuri = c.miokuri || [];
+    if (!undo) {
+      var x = c.items.filter(function (y) { return y.pid === pid; })[0]; if (!x) return;
+      c.items = c.items.filter(function (y) { return y !== x; });
+      c.miokuri.unshift({ pid: pid, name: x.name, at: at || '', full: x });
+      SEL[cc + '/' + pid] = false;
+    } else {
+      var m = c.miokuri.filter(function (y) { return y.pid === pid; })[0]; if (!m) return;
+      c.miokuri = c.miokuri.filter(function (y) { return y !== m; });
+      if (m.full) c.items.unshift(m.full); else RELOAD = true;   // 中身は Mac の次の一覧で戻る
+    }
+  }
+  var RELOAD = false;
   function cust() { return ((D && D.custs) || []).filter(function (c) { return c.c === CUR; })[0]; }
   function unsent(c) { return c.items.filter(function (x) { return x.st === 'ok' && !x.sent.length; }).length; }
   function load() {
     api('').then(function (d) {
       if (!d.ok) { main.innerHTML = '<div class="em">' + esc(d.error || '読み込めませんでした') + '</div>'; return; }
       D = d; PENDING = {}; (d.uketsuke || []).forEach(function (t) { PENDING[t] = 1; });
+      (d.miokuri_machi || []).forEach(function (q) { mio(q.c, q.pid, q.undo, q.at); });
       document.getElementById('sub').textContent = (d.updated || '') + ' 時点';
       if (!cust() && d.custs.length) CUR = d.custs[0].c;
       draw();
@@ -132,9 +153,14 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
         (can ? '<div class="zw" data-p="' + esc(x.pid) + '">図面を読み込んでいます…</div>' : '') +
         (x.naibu ? '<div class="lk"><a href="' + esc(x.naibu) + '" target="_blank" rel="noopener noreferrer">社内用の図面（帯あり）を開く</a></div>' : '') +
         (can ? '<div class="mm"><label>この物件へのメモ（お客様のページと本文に入ります）</label><textarea rows="2" maxlength="200" data-m="' + esc(x.pid) + '" placeholder="例：駅まで5分の角部屋です">' + esc(MEMO[c.c + '/' + x.pid] || '') + '</textarea></div>' : '') +
+        '<div class="mk"><button type="button" data-mio="' + esc(x.pid) + '">見送る（送らない）</button></div>' +
         '</div>');
     });
     out.push('<div class="box"><div class="fl">ページの上に出すひとこと（任意。メッセージには入りません）</div><textarea id="lead" rows="2" maxlength="300" placeholder="例：1が一番おすすめです！">' + esc(LEAD[c.c] || '') + '</textarea></div>');
+    if (!c.items.length) out.push('<div class="em">送る物件はありません（全部見送りました）。</div>');
+    if ((c.miokuri || []).length) out.push('<div class="box"><div class="fl">見送った物件（' + c.miokuri.length + '件）</div>' + c.miokuri.map(function (m) {
+      return '<div class="mr"><span>' + esc(m.name) + '</span><button type="button" data-modosu="' + esc(m.pid) + '">戻す</button></div>';
+    }).join('') + '</div>');
     var hs = (D.pages || []).filter(function (p) { return p.c === c.c; });
     if (hs.length) out.push('<div class="box hist"><div class="fl">最近の送付</div>' + hs.map(function (p) {
       return esc(p.at.slice(5, 16)) + '　' + p.n + '件　' + esc(p.result || p.st);
@@ -174,6 +200,17 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
     boxes.forEach(function (b) { io.observe(b); });
   }
   tabs.addEventListener('click', function (ev) { var b = ev.target.closest('button'); if (b) { CUR = b.dataset.c; draw(); window.scrollTo(0, 0); } });
+  main.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('button[data-mio],button[data-modosu]'); if (!b) return;
+    ev.preventDefault();
+    var pid = b.dataset.mio || b.dataset.modosu, undo = !!b.dataset.modosu, cc = CUR;
+    b.disabled = true; b.textContent = undo ? '戻しています…' : '見送っています…';
+    api('&op=miokuri&c=' + encodeURIComponent(cc) + '&i=' + encodeURIComponent(pid) + (undo ? '&u=1' : '')).then(function (r) {
+      if (!r.ok) { alert('できませんでした：' + (r.error || '')); b.disabled = false; b.textContent = undo ? '戻す' : '見送る（送らない）'; return; }
+      mio(cc, pid, undo, r.at);
+      if (RELOAD) { RELOAD = false; load(); } else draw();
+    }).catch(function () { alert('できませんでした（通信エラー）。少し待って押し直してください'); b.disabled = false; b.textContent = undo ? '戻す' : '見送る（送らない）'; });
+  });
   main.addEventListener('change', function (ev) {
     var t = ev.target; if (!t.dataset || !t.dataset.p || t.type !== 'checkbox') return;
     SEL[CUR + '/' + t.dataset.p] = t.checked;
