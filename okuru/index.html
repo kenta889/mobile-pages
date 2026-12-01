@@ -40,6 +40,12 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
 .mk button,.mr button{font-size:13px;font-family:inherit;border:1px solid #c9d2dc;background:#fff;color:#5a6270;border-radius:14px;padding:5px 12px}
 .mr{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:#5a6270;padding:6px 0;border-top:1px solid #eef0f3}
 .mr:first-of-type{border-top:0}
+.mr .ry{display:block;font-size:12px;color:#8a3d0c;margin-top:2px}
+.rq{padding:0 12px 12px;display:none}.rq.on{display:block}
+.rq .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.rq .chips button{font-size:13px;font-family:inherit;border:1px solid #c5d3e3;background:#f4f7fb;color:#1a4a7a;border-radius:14px;padding:5px 10px}
+.rq .bt2{display:flex;gap:8px;margin-top:8px}.rq .bt2 button{flex:1;font-size:15px;font-family:inherit;padding:10px;border-radius:8px}
+.rq .ok{background:#5a6270;color:#fff;border:0}.rq .no{background:#fff;color:#5a6270;border:1px solid #c9d2dc}
 #bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #e0e2e7;padding:12px 16px;z-index:4}
 #go{width:100%;font-size:17px;font-weight:bold;padding:14px;border:0;border-radius:10px;background:#1a4a7a;color:#fff;font-family:inherit}
 #go:disabled{background:#b8c2cc}
@@ -101,13 +107,13 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
       .then(function (r) { return r.json(); });
   }
   // 見送る／戻す（一覧の中で物件を items ⇔ miokuri に動かす。Mac が拾うまでの間も同じに見せる）
-  function mio(cc, pid, undo, at) {
+  function mio(cc, pid, undo, at, riyuu) {
     var c = ((D && D.custs) || []).filter(function (x) { return x.c === cc; })[0]; if (!c) return;
     c.miokuri = c.miokuri || [];
     if (!undo) {
       var x = c.items.filter(function (y) { return y.pid === pid; })[0]; if (!x) return;
       c.items = c.items.filter(function (y) { return y !== x; });
-      c.miokuri.unshift({ pid: pid, name: x.name, at: at || '', full: x });
+      c.miokuri.unshift({ pid: pid, name: x.name, at: at || '', riyuu: riyuu || '', full: x });
       SEL[cc + '/' + pid] = false;
     } else {
       var m = c.miokuri.filter(function (y) { return y.pid === pid; })[0]; if (!m) return;
@@ -116,13 +122,14 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
     }
   }
   var RELOAD = false;
+  var RIYUU = ['予算オーバー', '立地・駅が合わない', '間取り・広さが合わない', '築年・古さ', '日当たり・向き', '条件外', '別の物件を優先'];
   function cust() { return ((D && D.custs) || []).filter(function (c) { return c.c === CUR; })[0]; }
   function unsent(c) { return c.items.filter(function (x) { return x.st === 'ok' && !x.sent.length; }).length; }
   function load() {
     api('').then(function (d) {
       if (!d.ok) { main.innerHTML = '<div class="em">' + esc(d.error || '読み込めませんでした') + '</div>'; return; }
       D = d; PENDING = {}; (d.uketsuke || []).forEach(function (t) { PENDING[t] = 1; });
-      (d.miokuri_machi || []).forEach(function (q) { mio(q.c, q.pid, q.undo, q.at); });
+      (d.miokuri_machi || []).forEach(function (q) { mio(q.c, q.pid, q.undo, q.at, q.riyuu); });
       document.getElementById('sub').textContent = (d.updated || '') + ' 時点';
       if (!cust() && d.custs.length) CUR = d.custs[0].c;
       draw();
@@ -153,13 +160,17 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
         (can ? '<div class="zw" data-p="' + esc(x.pid) + '">図面を読み込んでいます…</div>' : '') +
         (x.naibu ? '<div class="lk"><a href="' + esc(x.naibu) + '" target="_blank" rel="noopener noreferrer">社内用の図面（帯あり）を開く</a></div>' : '') +
         (can ? '<div class="mm"><label>この物件へのメモ（お客様のページと本文に入ります）</label><textarea rows="2" maxlength="200" data-m="' + esc(x.pid) + '" placeholder="例：駅まで5分の角部屋です">' + esc(MEMO[c.c + '/' + x.pid] || '') + '</textarea></div>' : '') +
-        '<div class="mk"><button type="button" data-mio="' + esc(x.pid) + '">見送る（送らない）</button></div>' +
+        '<div class="mk"><button type="button" data-mopen="' + esc(x.pid) + '">見送る（送らない）</button></div>' +
+        '<div class="rq" data-rq="' + esc(x.pid) + '"><div class="fl">見送る理由（任意。記録して、物件の選び方に使います）</div>' +
+        '<div class="chips">' + RIYUU.map(function (r) { return '<button type="button" data-chip="' + esc(r) + '">' + esc(r) + '</button>'; }).join('') + '</div>' +
+        '<textarea rows="2" maxlength="200" data-riyuu="' + esc(x.pid) + '" placeholder="例：駅から遠い・お客様の予算を超える"></textarea>' +
+        '<div class="bt2"><button type="button" class="no" data-mclose="' + esc(x.pid) + '">やめる</button><button type="button" class="ok" data-mio="' + esc(x.pid) + '">見送る</button></div></div>' +
         '</div>');
     });
     out.push('<div class="box"><div class="fl">ページの上に出すひとこと（任意。メッセージには入りません）</div><textarea id="lead" rows="2" maxlength="300" placeholder="例：1が一番おすすめです！">' + esc(LEAD[c.c] || '') + '</textarea></div>');
     if (!c.items.length) out.push('<div class="em">送る物件はありません（全部見送りました）。</div>');
     if ((c.miokuri || []).length) out.push('<div class="box"><div class="fl">見送った物件（' + c.miokuri.length + '件）</div>' + c.miokuri.map(function (m) {
-      return '<div class="mr"><span>' + esc(m.name) + '</span><button type="button" data-modosu="' + esc(m.pid) + '">戻す</button></div>';
+      return '<div class="mr"><span>' + esc(m.name) + (m.riyuu ? '<span class="ry">理由：' + esc(m.riyuu) + '</span>' : '') + '</span><button type="button" data-modosu="' + esc(m.pid) + '">戻す</button></div>';
     }).join('') + '</div>');
     var hs = (D.pages || []).filter(function (p) { return p.c === c.c; });
     if (hs.length) out.push('<div class="box hist"><div class="fl">最近の送付</div>' + hs.map(function (p) {
@@ -201,15 +212,30 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
   }
   tabs.addEventListener('click', function (ev) { var b = ev.target.closest('button'); if (b) { CUR = b.dataset.c; draw(); window.scrollTo(0, 0); } });
   main.addEventListener('click', function (ev) {
+    var t = ev.target.closest && ev.target.closest('button[data-mopen],button[data-mclose],button[data-chip]');
+    if (t) {
+      ev.preventDefault();
+      if (t.dataset.chip) {   // 選んだ理由を欄に足す（重ねて選べる・直せる）
+        var ta = t.closest('.rq').querySelector('textarea'), v = ta.value.trim();
+        if ((' / ' + v + ' / ').indexOf(' / ' + t.dataset.chip + ' / ') < 0) ta.value = v ? v + ' / ' + t.dataset.chip : t.dataset.chip;
+        return;
+      }
+      var rq = main.querySelector('.rq[data-rq="' + (t.dataset.mopen || t.dataset.mclose) + '"]');
+      if (rq) { rq.classList.toggle('on', !!t.dataset.mopen); t.dataset.mopen && rq.querySelector('textarea').focus(); }
+      var mk = t.dataset.mopen ? t.closest('.mk') : rq && rq.previousElementSibling;
+      if (mk && mk.classList.contains('mk')) mk.style.display = t.dataset.mopen ? 'none' : '';
+      return;
+    }
     var b = ev.target.closest && ev.target.closest('button[data-mio],button[data-modosu]'); if (!b) return;
     ev.preventDefault();
     var pid = b.dataset.mio || b.dataset.modosu, undo = !!b.dataset.modosu, cc = CUR;
+    var rta = !undo && main.querySelector('textarea[data-riyuu="' + pid + '"]'), riyuu = rta ? rta.value.trim() : '';
     b.disabled = true; b.textContent = undo ? '戻しています…' : '見送っています…';
-    api('&op=miokuri&c=' + encodeURIComponent(cc) + '&i=' + encodeURIComponent(pid) + (undo ? '&u=1' : '')).then(function (r) {
-      if (!r.ok) { alert('できませんでした：' + (r.error || '')); b.disabled = false; b.textContent = undo ? '戻す' : '見送る（送らない）'; return; }
-      mio(cc, pid, undo, r.at);
+    api('&op=miokuri&c=' + encodeURIComponent(cc) + '&i=' + encodeURIComponent(pid) + (undo ? '&u=1' : (riyuu ? '&r=' + encodeURIComponent(riyuu) : ''))).then(function (r) {
+      if (!r.ok) { alert('できませんでした：' + (r.error || '')); b.disabled = false; b.textContent = undo ? '戻す' : '見送る'; return; }
+      mio(cc, pid, undo, r.at, riyuu);
       if (RELOAD) { RELOAD = false; load(); } else draw();
-    }).catch(function () { alert('できませんでした（通信エラー）。少し待って押し直してください'); b.disabled = false; b.textContent = undo ? '戻す' : '見送る（送らない）'; });
+    }).catch(function () { alert('できませんでした（通信エラー）。少し待って押し直してください'); b.disabled = false; b.textContent = undo ? '戻す' : '見送る'; });
   });
   main.addEventListener('change', function (ev) {
     var t = ev.target; if (!t.dataset || !t.dataset.p || t.type !== 'checkbox') return;
