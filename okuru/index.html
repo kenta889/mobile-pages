@@ -231,7 +231,7 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
     var pid = b.dataset.mio || b.dataset.modosu, undo = !!b.dataset.modosu, cc = CUR;
     var rta = !undo && main.querySelector('textarea[data-riyuu="' + pid + '"]'), riyuu = rta ? rta.value.trim() : '';
     b.disabled = true; b.textContent = undo ? '戻しています…' : '見送っています…';
-    api('&op=miokuri&c=' + encodeURIComponent(cc) + '&i=' + encodeURIComponent(pid) + (undo ? '&u=1' : (riyuu ? '&r=' + encodeURIComponent(riyuu) : ''))).then(function (r) {
+    api('&op=miokuri&kc=' + encodeURIComponent(cc) + '&i=' + encodeURIComponent(pid) + (undo ? '&u=1' : (riyuu ? '&r=' + encodeURIComponent(riyuu) : ''))).then(function (r) {
       if (!r.ok) { alert('できませんでした：' + (r.error || '')); b.disabled = false; b.textContent = undo ? '戻す' : '見送る'; return; }
       mio(cc, pid, undo, r.at, riyuu);
       if (RELOAD) { RELOAD = false; load(); } else draw();
