@@ -66,6 +66,9 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
 #dlg .bt button{flex:1;font-size:17px;font-weight:bold;padding:14px;border-radius:10px;font-family:inherit}
 #cancel{background:#fff;border:1px solid #1a4a7a;color:#1a4a7a}
 #send{background:#1a4a7a;border:0;color:#fff}#send:disabled{opacity:.5}
+#yk{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}
+#yk button{font-size:15px;font-weight:bold;padding:9px 14px;border-radius:9px;border:1px solid #1a4a7a;background:#eef3fa;color:#1a4a7a;font-family:inherit}
+#yk button:disabled{opacity:.5}#ykm{font-size:13px;color:#5a6270;line-height:1.5}
 #res{margin-top:10px;font-size:14px;font-weight:bold;text-align:center}
 #lb{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;overflow:auto;z-index:9}
 #lb img{width:200%;max-width:none;display:block}
@@ -83,6 +86,7 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
   <h2>本当に送信しますか？</h2>
   <div class="ds" id="dto"></div>
   <div id="dtalk" style="margin-top:8px"></div>
+  <div id="yk"><button type="button" id="ykb">英語にする（ChatGPT）</button><button type="button" id="ykj" style="display:none">日本語に戻す</button><span id="ykm"></span></div>
   <div class="fl" style="margin-top:12px">1通目（このとおりに送ります。直せます）</div>
   <textarea id="dbody" rows="13"></textarea>
   <div class="fl" style="margin-top:12px">2通目・内見の日時／先行申込・先行契約の説明（このとおりに送ります。直せます。空にすれば送りません）</div>
@@ -371,11 +375,46 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
     dbody.value = bodyText(c, items, url);
     dbody2.value = body2Text(items);
     res.textContent = ''; send.disabled = false; send.textContent = '送信する';
+    ykReset();
     warns(); dlg.style.display = 'block'; window.scrollTo(0, 0);
   });
+  // 英語にする（2026-12-03 髙橋さん「英語で送信して欲しい、chatgptに翻訳依頼する機能つけれないかな」）。
+  // 今の1通目・2通目を Mac の Codex（ChatGPT）に訳してもらい、ここに入れる。送るのは確かめて「送信する」を押したときだけ
+  var ykb = document.getElementById('ykb'), ykj = document.getElementById('ykj'), ykm = document.getElementById('ykm'), YK = { n: 0, ja: null, busy: false };
+  function ykReset() { YK.n++; YK.ja = null; YK.busy = false; ykb.disabled = false; ykb.textContent = '英語にする（ChatGPT）'; ykj.style.display = 'none'; ykm.textContent = ''; }
+  ykb.addEventListener('click', function () {
+    if (YK.busy || !dbody.value.trim()) return;
+    var n = ++YK.n, id = TOKEN + '-' + n, ja = { a: dbody.value, b: dbody2.value };
+    YK.busy = true; ykb.disabled = true; send.disabled = true; ykb.textContent = '翻訳しています…';
+    ykm.textContent = 'Mac の ChatGPT が訳しています。2〜4分かかります（この画面のままお待ちください）';
+    fetch(U + '?p=okuru_api&op=yaku&k=' + encodeURIComponent(K), { method: 'POST', body: JSON.stringify({ i: id, text: ja.a, text2: ja.b }), headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', redirect: 'follow' }).then(function (r) { return r.json(); }).then(function (r) {
+      if (!r.ok) throw new Error(r.error || '受け付けられませんでした');
+      var t0 = Date.now();
+      (function poll() {
+        if (n !== YK.n) return;   // 閉じた・開き直した
+        api('&op=yaku_get&i=' + encodeURIComponent(id)).then(function (g) {
+          if (n !== YK.n) return;
+          if (g.ok && g.done) {
+            YK.busy = false; send.disabled = false; ykb.disabled = false; ykb.textContent = 'もう一度英語にする';
+            if (g.error) { ykm.textContent = '⚠️ ' + g.error; return; }
+            YK.ja = ja; dbody.value = g.text; dbody2.value = g.text2; ykj.style.display = '';
+            ykm.textContent = '英語にしました。中身を確かめてから「送信する」を押してください（直せます）'; warns(); return;
+          }
+          if (Date.now() - t0 > 8 * 60000) { YK.busy = false; send.disabled = false; ykb.disabled = false; ykb.textContent = '英語にする（ChatGPT）'; ykm.textContent = '⚠️ 8分たっても訳が届きません（Mac が止まっているかもしれません）。もう一度押すか、日本語のまま送ってください'; return; }
+          setTimeout(poll, 8000);
+        }).catch(function () { setTimeout(poll, 10000); });
+      })();
+    }).catch(function (e) { YK.busy = false; send.disabled = false; ykb.disabled = false; ykb.textContent = '英語にする（ChatGPT）'; ykm.textContent = '⚠️ 頼めませんでした：' + (e && e.message || '通信エラー'); });
+  });
+  ykj.addEventListener('click', function () {
+    if (!YK.ja) return;
+    dbody.value = YK.ja.a; dbody2.value = YK.ja.b; YK.ja = null; ykj.style.display = 'none'; ykb.textContent = '英語にする（ChatGPT）'; ykm.textContent = '日本語に戻しました'; warns();
+  });
   dbody.addEventListener('input', warns);
-  document.getElementById('cancel').addEventListener('click', function () { dlg.style.display = 'none'; });
+  document.getElementById('cancel').addEventListener('click', function () { YK.n++; dlg.style.display = 'none'; });
   send.addEventListener('click', function () {
+    if (YK.busy) { res.textContent = '翻訳が終わるまでお待ちください'; return; }
     var c = cust(), items = selected(), talkEl = document.getElementById('talk');
     var talk = talkEl ? talkEl.value.trim() : '';
     if (c.via !== 'SMS' && !talk) { res.textContent = c.via + 'のトーク名を入れてください'; return; }
