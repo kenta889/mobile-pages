@@ -21,6 +21,13 @@ header{background:#1a4a7a;color:#fff;padding:14px 16px;font-weight:bold}header s
 .cd{background:#fff;margin:10px 12px;border-radius:10px;border:1px solid #e0e2e7;overflow:hidden}
 .cd.sel{border:2px solid #06c755}
 .cd.off{opacity:.75}
+.jt{padding:9px 12px;font-size:14px;font-weight:bold;line-height:1.5}
+.jt small{display:block;font-weight:normal;font-size:12px;opacity:.9}
+.jt.sent{background:#e3f4e8;color:#1d6b36}.jt.wait{background:#e8eef6;color:#1a4a7a}.jt.unk{background:#fff4d6;color:#7a5a00}.jt.ng{background:#fde8e6;color:#a6261b}
+.cd.j-sent{border-color:#9fd3ae}
+.nk{display:flex;gap:6px;margin:6px 0 4px}.nk button{flex:1;font-size:13px;font-family:inherit;border:1px solid #c5d3e3;background:#fff;color:#1a4a7a;border-radius:8px;padding:8px 4px}
+.nk button.on{background:#1a4a7a;color:#fff;border-color:#1a4a7a}
+.nkb{display:none;margin-top:4px}.nkb.on{display:block}.cd.j-wait{border-color:#9db6d3}
 .ct{display:flex;gap:10px;align-items:flex-start;padding:12px}
 .ct input{width:26px;height:26px;flex:none;margin:2px 0 0}
 .cn{font-weight:bold;font-size:15px;word-break:break-word}
@@ -78,7 +85,7 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
   <div id="dtalk" style="margin-top:8px"></div>
   <div class="fl" style="margin-top:12px">1通目（このとおりに送ります。直せます）</div>
   <textarea id="dbody" rows="13"></textarea>
-  <div class="fl" style="margin-top:12px">2通目・内見の日時（このとおりに送ります。直せます。空にすれば送りません）</div>
+  <div class="fl" style="margin-top:12px">2通目・内見の日時／先行申込・先行契約の説明（このとおりに送ります。直せます。空にすれば送りません）</div>
   <textarea id="dbody2" rows="7"></textarea>
   <div class="wl" id="dwarn"></div>
   <div class="bt"><button id="cancel" type="button">キャンセル</button><button id="send" type="button">送信する</button></div>
@@ -122,14 +129,45 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
     }
   }
   var RELOAD = false;
+  // 内見の可否（物件ごと・この端末に覚える。2026-12-03 髙橋さん「内見可能用、先行申し込み用、先行契約用の文面を選べるようにしたい」）
+  var NK = {}; try { NK = JSON.parse(localStorage.getItem('okuru_naiken') || '{}'); } catch (e) {}
+  function nk(pid) { return (NK[pid] && NK[pid].k) || '内見可'; }
+  function nkb(pid) { return (NK[pid] && NK[pid].b) || ''; }
+  function nkSave() { try { localStorage.setItem('okuru_naiken', JSON.stringify(NK)); } catch (e) {} }
+  var LOCALQ = [];   // 送った直後の依頼（GAS の一覧に出るまでの間も「送信待ち」を出す）
   var RIYUU = ['予算オーバー', '立地・駅が合わない', '間取り・広さが合わない', '築年・古さ', '日当たり・向き', '条件外', '別の物件を優先'];
+  // 物件ごとの送付の状態（新しいものを優先）：送信待ち／送信済み／送れたか確認できない／送れなかった（2026-12-03 髙橋さん「送信したことがわかるようにして欲しい」）
+  function hm(s) { s = String(s || ''); return s.length >= 16 ? s.slice(5, 7).replace(/^0/, '') + '/' + s.slice(8, 10).replace(/^0/, '') + ' ' + s.slice(11, 16) : s; }
+  function joutai(cc, pid) {
+    var best = null;
+    function take(o) { if (!best || String(o.at || '') > String(best.at || '')) best = o; }
+    (D.pages || []).forEach(function (p) { if (p.c === cc && (p.items || []).indexOf(pid) >= 0) take({ t: p.t, at: p.at, st: p.st, result: p.result, sent_at: p.sent_at }); });
+    (D.uketsuke_q || []).forEach(function (q) {
+      if (q.c === cc && (q.items || []).indexOf(pid) >= 0 && !(D.pages || []).some(function (p) { return p.t === q.t; })) take({ t: q.t, at: q.at, st: 'uketsuke' });
+    });
+    return best;
+  }
+  function joutaiHtml(j, x) {
+    if (j && (j.st === 'uketsuke' || j.st === 'machi'))
+      return '<div class="jt wait">⏳ 送信待ち（' + esc(hm(j.at)) + ' 受付）<small>' + esc(j.st === 'uketsuke' ? '2〜4分で送ります' : (j.result || '次の回に送ります')) + '</small></div>';
+    if (j && j.st === 'unknown') return '<div class="jt unk">⚠️ 送れたか確認できません（' + esc(hm(j.at)) + '）<small>' + esc(j.result || '') + '：届いたかトークで確かめてください。二重にならないよう選べなくしています</small></div>';
+    if (j && j.st === 'ng') return '<div class="jt ng">✖ 送れませんでした（' + esc(hm(j.at)) + '）<small>' + esc(j.result || '') + '：選び直して送れます</small></div>';
+    if (x.sent.length || (j && j.st === 'sent')) {
+      var ts = (x.sent || []).slice(); if (j && j.sent_at && ts.indexOf(j.sent_at) < 0) ts.push(j.sent_at);
+      return '<div class="jt sent">✅ 送信済み（' + ts.map(hm).map(esc).join('・') + '）<small>もう一度送るときはチェックしてください</small></div>';
+    }
+    return '';
+  }
   function cust() { return ((D && D.custs) || []).filter(function (c) { return c.c === CUR; })[0]; }
-  function unsent(c) { return c.items.filter(function (x) { return x.st === 'ok' && !x.sent.length; }).length; }
+  function unsent(c) { return c.items.filter(function (x) { var j = joutai(c.c, x.pid); return x.st === 'ok' && !x.sent.length && (!j || j.st === 'ng'); }).length; }
   function load() {
     api('').then(function (d) {
       if (!d.ok) { main.innerHTML = '<div class="em">' + esc(d.error || '読み込めませんでした') + '</div>'; return; }
       D = d; PENDING = {}; (d.uketsuke || []).forEach(function (t) { PENDING[t] = 1; });
       (d.miokuri_machi || []).forEach(function (q) { mio(q.c, q.pid, q.undo, q.at, q.riyuu); });
+      d.uketsuke_q = d.uketsuke_q || [];
+      LOCALQ = LOCALQ.filter(function (q) { return !d.uketsuke_q.some(function (y) { return y.t === q.t; }) && !(d.pages || []).some(function (y) { return y.t === q.t; }); });
+      d.uketsuke_q = d.uketsuke_q.concat(LOCALQ);
       document.getElementById('sub').textContent = (d.updated || '') + ' 時点';
       if (!cust() && d.custs.length) CUR = d.custs[0].c;
       draw();
@@ -147,19 +185,23 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
          (c.via === 'WhatsApp' ? '（' + (c.tel ? esc(c.tel) : '<span class="warn">番号が顧客ノートにありません</span>') + '）' : ''));
     var out = ['<div class="ch"><div class="nm">' + esc(c.label) + '</div>' + to + (c.last_sent ? '　／　前回の送付 ' + esc(c.last_sent) : '') + '</div>'];
     c.items.forEach(function (x) {
-      var can = x.st === 'ok', on = !!SEL[c.c + '/' + x.pid];
+      var j = joutai(c.c, x.pid), lock = j && (j.st === 'uketsuke' || j.st === 'machi' || j.st === 'unknown');
+      var can = x.st === 'ok' && !lock, on = can && !!SEL[c.c + '/' + x.pid];
+      var jc = !j ? (x.sent.length ? ' j-sent' : '') : j.st === 'sent' ? ' j-sent' : (j.st === 'uketsuke' || j.st === 'machi') ? ' j-wait' : '';
       var bg = '';
-      if (x.sent.length) bg += '<span class="bg s">送付済み ' + esc(x.sent.join('・')) + '</span>';
       if (x.st === 'junbi' || x.st === 'kensa') bg += '<span class="bg q">帯消し・検査中</span>';
       if (x.st === 'ng') bg += '<span class="bg n">' + esc(x.reason || '送れません') + '</span>';
       (x.marks || []).forEach(function (m) { bg += '<span class="bg k">' + esc(m) + '</span>'; });
       if (x.eye === '未実施') bg += '<span class="bg w">AIの目視は未実施：図面に元付の名前が無いか確かめてから送ってください</span>';
-      out.push('<div class="cd' + (on ? ' sel' : '') + (can ? '' : ' off') + '" data-p="' + esc(x.pid) + '">' +
+      out.push('<div class="cd' + (on ? ' sel' : '') + (can || lock ? '' : ' off') + jc + '" data-p="' + esc(x.pid) + '">' + joutaiHtml(j, x) +
         '<label class="ct"><input type="checkbox" data-p="' + esc(x.pid) + '"' + (on ? ' checked' : '') + (can ? '' : ' disabled') + '>' +
         '<div><div class="cn">' + esc(x.name) + '</div><div class="sp">' + (x.spec || []).map(esc).join('<br>') + '</div>' + bg + '</div></label>' +
-        (can ? '<div class="zw" data-p="' + esc(x.pid) + '">図面を読み込んでいます…</div>' : '') +
+        (x.st === 'ok' ? '<div class="zw" data-p="' + esc(x.pid) + '">図面を読み込んでいます…</div>' : '') +
         (x.naibu ? '<div class="lk"><a href="' + esc(x.naibu) + '" target="_blank" rel="noopener noreferrer">社内用の図面（帯あり）を開く</a></div>' : '') +
-        (can ? '<div class="mm"><label>この物件へのメモ（お客様のページと本文に入ります）</label><textarea rows="2" maxlength="200" data-m="' + esc(x.pid) + '" placeholder="例：駅まで5分の角部屋です">' + esc(MEMO[c.c + '/' + x.pid] || '') + '</textarea></div>' : '') +
+        (can ? '<div class="mm"><label>内見</label><div class="nk" data-nk="' + esc(x.pid) + '">' +
+          ['内見可', '先行申込', '先行契約'].map(function (k) { return '<button type="button" data-k="' + k + '"' + (nk(x.pid) === k ? ' class="on"' : '') + '>' + (k === '内見可' ? '内見可能' : k) + '</button>'; }).join('') + '</div>' +
+          '<div class="nkb' + (nk(x.pid) !== '内見可' ? ' on' : '') + '" data-nkb="' + esc(x.pid) + '"><label>内見開始の目安（任意）</label><input type="text" maxlength="20" data-nkbi="' + esc(x.pid) + '" value="' + esc(nkb(x.pid)) + '" placeholder="例：12月下旬"></div>' +
+          '<label style="display:block;margin-top:8px">この物件へのメモ（お客様のページと本文に入ります）</label><textarea rows="2" maxlength="200" data-m="' + esc(x.pid) + '" placeholder="例：駅まで5分の角部屋です">' + esc(MEMO[c.c + '/' + x.pid] || '') + '</textarea></div>' : '') +
         '<div class="mk"><button type="button" data-mopen="' + esc(x.pid) + '">見送る（送らない）</button></div>' +
         '<div class="rq" data-rq="' + esc(x.pid) + '"><div class="fl">見送る理由（任意。記録して、物件の選び方に使います）</div>' +
         '<div class="chips">' + RIYUU.map(function (r) { return '<button type="button" data-chip="' + esc(r) + '">' + esc(r) + '</button>'; }).join('') + '</div>' +
@@ -212,6 +254,15 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
   }
   tabs.addEventListener('click', function (ev) { var b = ev.target.closest('button'); if (b) { CUR = b.dataset.c; draw(); window.scrollTo(0, 0); } });
   main.addEventListener('click', function (ev) {
+    var kb = ev.target.closest && ev.target.closest('.nk button');
+    if (kb) {
+      ev.preventDefault();
+      var pp = kb.parentNode.dataset.nk;
+      NK[pp] = { k: kb.dataset.k, b: nkb(pp) }; nkSave();
+      [].forEach.call(kb.parentNode.children, function (b) { b.classList.toggle('on', b === kb); });
+      var bx = main.querySelector('.nkb[data-nkb="' + pp + '"]'); if (bx) bx.classList.toggle('on', kb.dataset.k !== '内見可');
+      return;
+    }
     var t = ev.target.closest && ev.target.closest('button[data-mopen],button[data-mclose],button[data-chip]');
     if (t) {
       ev.preventDefault();
@@ -247,6 +298,7 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
     var t = ev.target;
     if (t.dataset && t.dataset.m) MEMO[CUR + '/' + t.dataset.m] = t.value;
     if (t.id === 'lead') LEAD[CUR] = t.value;
+    if (t.dataset && t.dataset.nkbi) { NK[t.dataset.nkbi] = { k: nk(t.dataset.nkbi), b: t.value.trim() }; nkSave(); }
   });
   function token() {
     var a = new Uint8Array(32), s = '', cs = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
@@ -263,16 +315,34 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
       var s = short(x), m = (MEMO[c.c + '/' + x.pid] || '').trim();
       L.push('', (i + 1) + '. ' + x.name + (s ? '（' + s + '）' : ''));
       if (m) L.push('→ ' + m);
+      var k = nk(x.pid), b = nkb(x.pid);
+      if (k === '先行申込') L.push('→ 現在ご入居中のため内見はまだできませんが、先行申込が可能です（お申込後のキャンセルも可能です）' + (b ? '。内見は' + b + '以降の予定です' : ''));
+      if (k === '先行契約') L.push('→ 現在ご入居中のため内見はまだできませんが、先行契約が可能です（ご契約後のキャンセルはできません）' + (b ? '。内見は' + b + '以降の予定です' : ''));
     });
     L.push('', '↓図面はこちらからご覧いただけます↓', url);
     return L.join('\n');
   }
   // 2通目：内見の日時（毎回直してから送る。空にすれば1通目だけ）
-  function body2Text() {
-    var sl = (D.slots || []);
-    if (!sl.length) return '';
-    return ['ご内覧は以下日時にてご案内可能です！'].concat(sl.map(function (x) { return '・' + x; }))
-      .concat(['', 'ご内覧をご希望の場合はお申し付けくださいませ！']).join('\n');
+  // 内見可能の物件があれば内見の日時、先行申込・先行契約があればその説明（kyaku-mail の先行申込・先行契約の文面から）
+  function body2Text(items) {
+    items = items || [];
+    var sl = (D.slots || []), no = function (ks) { return items.map(function (x, i) { return ks.indexOf(nk(x.pid)) >= 0 ? (i + 1) : 0; }).filter(Boolean); };
+    var kanou = no(['内見可']), mo = no(['先行申込']), ke = no(['先行契約']), L = [];
+    if (kanou.length && sl.length) {
+      L.push('ご内覧は以下日時にてご案内可能です！' + (kanou.length < items.length ? '（' + kanou.join('・') + 'の物件）' : ''));
+      sl.forEach(function (x) { L.push('・' + x); });
+    }
+    if (mo.length) {
+      if (L.length) L.push('');
+      L.push('【先行申込について（' + mo.join('・') + 'の物件）】', '内覧をせずにお申込・審査を進める方法です。', 'お申込はwebフォームでのご入力となり、お申込後のキャンセルも可能です。');
+    }
+    if (ke.length) {
+      if (L.length) L.push('');
+      L.push('【先行契約について（' + ke.join('・') + 'の物件）】', '内覧をせずにご契約まで進める方法です。', 'お申込はwebフォームでのご入力となり、ご契約後のキャンセルはできません。', 'お部屋をご覧いただく前のご決断となる点、あらかじめご了承くださいませ。');
+    }
+    if (!L.length) return '';
+    L.push('', (mo.length || ke.length) ? (kanou.length && sl.length ? 'ご内覧・お申込をご希望の場合はお申し付けくださいませ！' : 'お申込をご希望の場合はお申し付けくださいませ！') : 'ご内覧をご希望の場合はお申し付けくださいませ！');
+    return L.join('\n');
   }
   var dbody2 = document.getElementById('dbody2');
   var dlg = document.getElementById('dlg'), dbody = document.getElementById('dbody'), dwarn = document.getElementById('dwarn'), send = document.getElementById('send'), res = document.getElementById('res');
@@ -299,7 +369,7 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
         (c.talk ? '' : '<div class="wl">顧客ノートにトーク名がありません。入力した名前で送れたら、ノートに書き足します。</div>');
     } else dt.innerHTML = '';
     dbody.value = bodyText(c, items, url);
-    dbody2.value = body2Text();
+    dbody2.value = body2Text(items);
     res.textContent = ''; send.disabled = false; send.textContent = '送信する';
     warns(); dlg.style.display = 'block'; window.scrollTo(0, 0);
   });
@@ -311,7 +381,7 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
     if (c.via !== 'SMS' && !talk) { res.textContent = c.via + 'のトーク名を入れてください'; return; }
     if (dbody.value.indexOf(TOKEN) < 0) { res.textContent = '本文にページのリンクが必要です'; return; }
     var q = { t: TOKEN, c: c.c, via: c.via, talk: talk, text: dbody.value, text2: dbody2.value, lead: (LEAD[c.c] || '').trim(),
-      items: items.map(function (x) { return { pid: x.pid, memo: (MEMO[c.c + '/' + x.pid] || '').trim() }; }) };
+      items: items.map(function (x) { return { pid: x.pid, memo: (MEMO[c.c + '/' + x.pid] || '').trim(), naiken: nk(x.pid), naiken_bi: nkb(x.pid) }; }) };
     send.disabled = true; send.textContent = '送っています…';
     // 本文が長いと GET の上限（約8KB）を超えるので POST（text/plain＝事前確認なし）。同じ32文字の依頼は二重にならない
     fetch(U + '?p=okuru_api&op=send&k=' + encodeURIComponent(K), { method: 'POST', body: JSON.stringify(q), headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -320,6 +390,8 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
       res.textContent = '受け付けました。2〜4分で送ります（結果は通知でお知らせします）';
       send.textContent = '受け付けました';
       items.forEach(function (x) { SEL[c.c + '/' + x.pid] = false; });
+      var lq = { t: TOKEN, c: c.c, at: r.at || '', items: items.map(function (x) { return x.pid; }) };
+      LOCALQ.push(lq); (D.uketsuke_q = D.uketsuke_q || []).push(lq); draw();
       setTimeout(function () { dlg.style.display = 'none'; load(); }, 2500);
     }).catch(function () { res.textContent = '送れませんでした（通信エラー）。少し待って押し直してください'; send.disabled = false; send.textContent = '送信する'; });
   });
