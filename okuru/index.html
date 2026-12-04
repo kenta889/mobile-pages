@@ -71,9 +71,10 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
 #yk button{font-size:15px;font-weight:bold;padding:9px 14px;border-radius:9px;border:1px solid #1a4a7a;background:#eef3fa;color:#1a4a7a;font-family:inherit}
 #yk button:disabled{opacity:.5}#ykm{font-size:13px;color:#5a6270;line-height:1.5}
 #res{margin-top:10px;font-size:14px;font-weight:bold;text-align:center}
-#lb{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;overflow:auto;z-index:9}
-#lb img{width:200%;max-width:none;display:block}
-#lb button{position:fixed;top:10px;right:10px;font-size:16px;padding:8px 14px;border-radius:8px;border:0;background:#fff}
+#lb{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;overflow:hidden;z-index:9;touch-action:none}
+#lb img{position:absolute;left:0;top:0;width:100%;max-width:none;display:block;transform-origin:0 0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#lb .lbb{position:fixed;top:10px;right:10px;display:flex;gap:6px;z-index:10}
+#lb button{font-size:16px;padding:8px 14px;border-radius:8px;border:0;background:#fff}
 </style>
 </head>
 <body>
@@ -96,7 +97,7 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
   <div class="bt"><button id="cancel" type="button">キャンセル</button><button id="send" type="button">送信する</button></div>
   <div id="res"></div>
 </div></div>
-<div id="lb"><button type="button" id="lbx">閉じる</button><img alt="図面（拡大）"></div>
+<div id="lb"><img alt="図面（拡大）" draggable="false"><div class="lbb"><button type="button" id="lbm">−</button><button type="button" id="lbp">＋</button><button type="button" id="lbf">全体</button><button type="button" id="lbx">閉じる</button></div></div>
 <script>
 (function () {
   // 合言葉（承認ページと同じ）とデータの口は「#」の後ろで受け取り、読んだらアドレス欄から消す（タブの sessionStorage だけに置く）
@@ -236,13 +237,57 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
     go.disabled = !n; go.textContent = n ? '送る内容を確認（' + n + '件）' : '送る物件を選んでください';
   }
   var lb = document.getElementById('lb'), li = lb.querySelector('img');
+  // 2026-12-04 髙橋さん「これ拡大縮小して見れるようにしたい」：2本指で拡大・縮小、1本指で動かす、2回たたくで拡大／戻す、ボタンでも
+  var Z = { s: 1, x: 0, y: 0 }, PT = {}, PZ = null, LASTTAP = 0;
+  function zApply() { li.style.transform = 'translate(' + Z.x + 'px,' + Z.y + 'px) scale(' + Z.s + ')'; }
+  function zClamp() {
+    var W = lb.clientWidth, H = lb.clientHeight, w = li.offsetWidth * Z.s, h = li.offsetHeight * Z.s;
+    Z.x = w <= W ? (W - w) / 2 : Math.min(0, Math.max(W - w, Z.x));
+    Z.y = h <= H ? (H - h) / 2 : Math.min(0, Math.max(H - h, Z.y));
+  }
+  function zAt(ns, cx, cy) {
+    ns = Math.max(1, Math.min(8, ns));
+    Z.x = cx - (cx - Z.x) * ns / Z.s; Z.y = cy - (cy - Z.y) * ns / Z.s; Z.s = ns; zClamp(); zApply();
+  }
+  function zFit() { Z.s = 1; Z.x = 0; Z.y = 0; zClamp(); zApply(); }
+  function lbOpen(src) { li.onload = zFit; li.src = src; lb.style.display = 'block'; zFit(); }
+  function pts() { return Object.keys(PT).map(function (k) { return PT[k]; }); }
+  lb.addEventListener('pointerdown', function (ev) {
+    if (ev.target.tagName === 'BUTTON') return;
+    ev.preventDefault(); lb.setPointerCapture && lb.setPointerCapture(ev.pointerId);
+    PT[ev.pointerId] = { x: ev.clientX, y: ev.clientY };
+    var a = pts();
+    if (a.length === 2) PZ = { d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), s: Z.s };
+    if (a.length === 1) {
+      var t = Date.now();
+      if (t - LASTTAP < 300) { zAt(Z.s > 1.2 ? 1 : 2.5, ev.clientX, ev.clientY); LASTTAP = 0; } else LASTTAP = t;
+    }
+  });
+  lb.addEventListener('pointermove', function (ev) {
+    var o = PT[ev.pointerId]; if (!o) return;
+    ev.preventDefault();
+    var a = pts();
+    if (a.length === 1) { Z.x += ev.clientX - o.x; Z.y += ev.clientY - o.y; o.x = ev.clientX; o.y = ev.clientY; zClamp(); zApply(); return; }
+    o.x = ev.clientX; o.y = ev.clientY; a = pts();
+    if (a.length >= 2 && PZ) {
+      var d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
+      zAt(PZ.s * d / (PZ.d || 1), (a[0].x + a[1].x) / 2, (a[0].y + a[1].y) / 2);
+    }
+  });
+  function pEnd(ev) { delete PT[ev.pointerId]; if (pts().length < 2) PZ = null; }
+  lb.addEventListener('pointerup', pEnd); lb.addEventListener('pointercancel', pEnd);
+  lb.addEventListener('wheel', function (ev) { ev.preventDefault(); zAt(Z.s * (ev.deltaY < 0 ? 1.15 : 1 / 1.15), ev.clientX, ev.clientY); }, { passive: false });
+  ['gesturestart', 'gesturechange'].forEach(function (n) { lb.addEventListener(n, function (ev) { ev.preventDefault(); }); });
+  document.getElementById('lbp').addEventListener('click', function () { zAt(Z.s * 1.5, lb.clientWidth / 2, lb.clientHeight / 2); });
+  document.getElementById('lbm').addEventListener('click', function () { zAt(Z.s / 1.5, lb.clientWidth / 2, lb.clientHeight / 2); });
+  document.getElementById('lbf').addEventListener('click', zFit);
   document.getElementById('lbx').addEventListener('click', function () { lb.style.display = 'none'; li.src = ''; });
   var IMGC = {}, IMGO = {};
   function loadImg(box) {
     var p = box.dataset.p;
     function put(src, obi) {
       var im = new Image(); im.alt = '図面'; im.src = src;
-      im.addEventListener('click', function (ev) { ev.preventDefault(); li.src = src; lb.style.display = 'block'; });
+      im.addEventListener('click', function (ev) { ev.preventDefault(); lbOpen(src); });
       box.textContent = ''; box.appendChild(im);
       if (obi) {   // 2026-12-04 髙橋さん「図面帯付きで見たい。送る時に帯消して」
         var n = document.createElement('div'); n.className = 'obi';
