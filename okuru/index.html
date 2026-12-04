@@ -36,6 +36,7 @@ header{background:#1a4a7a;color:#fff;padding:14px 16px;font-weight:bold}header s
 .bg.k{background:#fbe9dc;color:#8a3d0c}.bg.s{background:#e3f4e8;color:#1d6b36}.bg.n{background:#fde8e6;color:#a6261b}.bg.w{background:#fff4d6;color:#7a5a00}.bg.q{background:#e8eef6;color:#1a4a7a}
 .zw{border-top:1px solid #eef0f3;min-height:120px;display:flex;align-items:center;justify-content:center;color:#8b929c;font-size:13px;background:#fafbfc}
 .zw img{display:block;width:100%;cursor:zoom-in}
+.zw .obi{font-size:12px;color:#8a5a00;background:#fff6e0;padding:4px 8px;margin-top:4px;border-radius:6px}
 .mm{padding:10px 12px 12px;border-top:1px solid #eef0f3;display:none}
 .cd.sel .mm{display:block}
 .mm label,.fl{font-size:12px;color:#1a4a7a;font-weight:bold}
@@ -236,18 +237,22 @@ textarea,input[type=text]{width:100%;font-size:16px;font-family:inherit;border:1
   }
   var lb = document.getElementById('lb'), li = lb.querySelector('img');
   document.getElementById('lbx').addEventListener('click', function () { lb.style.display = 'none'; li.src = ''; });
-  var IMGC = {};
+  var IMGC = {}, IMGO = {};
   function loadImg(box) {
     var p = box.dataset.p;
-    function put(src) {
+    function put(src, obi) {
       var im = new Image(); im.alt = '図面'; im.src = src;
       im.addEventListener('click', function (ev) { ev.preventDefault(); li.src = src; lb.style.display = 'block'; });
       box.textContent = ''; box.appendChild(im);
+      if (obi) {   // 2026-12-04 髙橋さん「図面帯付きで見たい。送る時に帯消して」
+        var n = document.createElement('div'); n.className = 'obi';
+        n.textContent = '帯あり（社内用）。お客様のページには帯を消した図面が出ます'; box.appendChild(n);
+      }
     }
-    if (IMGC[p]) { put(IMGC[p]); return; }
+    if (IMGC[p]) { put(IMGC[p], IMGO[p]); return; }
     api('&op=img&i=' + encodeURIComponent(p)).then(function (r) {
       if (!r.ok) { box.textContent = r.error || '図面を表示できません'; return; }
-      IMGC[p] = 'data:' + r.mime + ';base64,' + r.data; put(IMGC[p]);
+      IMGC[p] = 'data:' + r.mime + ';base64,' + r.data; IMGO[p] = !!r.obi; put(IMGC[p], IMGO[p]);
     }).catch(function () { box.textContent = '図面を読み込めませんでした'; });
   }
   function observe() {
