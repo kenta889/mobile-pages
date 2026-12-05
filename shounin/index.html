@@ -141,20 +141,18 @@ header{background:#1a4a7a;color:#fff;padding:14px 16px;font-weight:bold}header s
     else if (code && it.editable) h.push((!editing && masked(shown).length ? '<div class="rs warn">' + e(masked(shown).join('・')) + ' が残っています。「編集」で直してから送ってください</div>' : '') +
                           '<div class="bt"><button class="ok" data-code="' + code + '" data-verb="OK"' + (!editing && masked(shown).length ? ' disabled' : '') + '>' + (editing ? '直して出し直す（まだ送りません）' : 'OK（送る）') + '</button>' +
                           '<button class="ed" data-code="' + code + '" data-verb="ED">' + (editing ? '編集をやめる' : '編集') + '</button>' +
-                          '<button class="ng" data-code="' + code + '" data-verb="NGO">NG（送らない）</button></div>' + ngbox(it, code) + '<div class="ms" id="m_' + code + '"></div>');
+                          '<button class="ng" data-code="' + code + '" data-verb="NG">NG（送らない）</button></div>' + ngbox(it, code) + '<div class="ms" id="m_' + code + '"></div>');
     else if (code) h.push('<div class="bt"><button class="ok" data-code="' + code + '" data-verb="OK">OK（送る）</button>' +
-                          '<button class="ng" data-code="' + code + '" data-verb="NGO">NG（送らない）</button></div>' + ngbox(it, code) + '<div class="ms" id="m_' + code + '"></div>');
+                          '<button class="ng" data-code="' + code + '" data-verb="NG">NG（送らない）</button></div>' + ngbox(it, code) + '<div class="ms" id="m_' + code + '"></div>');
     h.push('<div class="cc">コード ' + e(it.code) + '</div></div>');
     return h.join('');
   }
-  // NGの理由の欄（任意・300文字まで。2026-11-15 髙橋さん）
+  // NGの理由の欄（任意・300文字まで。2026-11-15 髙橋さん）。
+  // 2026-12-05 髙橋さん「NGは1回で確定する形に直して」：前は「NG（送らない）」で理由の欄が開くだけで、「NGで確定」をもう一度押すまで
+  //   届かなかった（篠ヶ瀬様 NRKC・MJYD を押したつもりが届かず、承認待ちのまま残った）。NG は1回で確定し、理由は押す前にこの欄へ書く
   function ngbox(it, code) {
-    if (!NGOPEN[pk(it)]) return '';
     var v = Object.prototype.hasOwnProperty.call(NGTXT, pk(it)) ? NGTXT[pk(it)] : '';
-    return '<div class="ngb" style="margin-top:8px"><div class="lb">▼ NGの理由（任意。次から文面を直すのに使います）</div>' +
-      '<textarea id="r_' + code + '" data-ngr="' + pk(it) + '" maxlength="300" style="width:100%;box-sizing:border-box;min-height:84px;font:inherit;font-size:16px" placeholder="例：内見の予定が入ったので送らない／書き出しが違う" aria-label="NGの理由">' + e(v) + '</textarea>' +
-      '<div class="bt"><button class="ng" data-code="' + code + '" data-verb="NG">NGで確定（送らない）</button>' +
-      '<button class="ed" data-code="' + code + '" data-verb="NGC">やめる</button></div></div>';
+    return '<textarea id="r_' + code + '" data-ngr="' + pk(it) + '" maxlength="300" rows="1" style="width:100%;box-sizing:border-box;margin-top:8px;min-height:40px;font:inherit;font-size:16px" placeholder="NGの理由（任意。書いてから NG を押すと一緒に残ります）" aria-label="NGの理由">' + e(v) + '</textarea>';
   }
   function lbl(s) { return s === '送信済み' || s === '反映済み' ? 'dn' : (s === 'NG' || s === '期限切れ' ? 'gr' : 'bad'); }
   function draw() {
@@ -194,12 +192,6 @@ header{background:#1a4a7a;color:#fff;padding:14px 16px;font-weight:bold}header s
       if (OPEN[pk(it)]) { delete OPEN[pk(it)]; delete EDITS[pk(it)]; } else OPEN[pk(it)] = 1;
       draw();
       var ta = document.getElementById('b_' + code); if (ta) ta.focus();
-      return;
-    }
-    if (it && (verb === 'NGO' || verb === 'NGC')) {   // NG：理由の欄を開く／閉じる
-      if (verb === 'NGC') { delete NGOPEN[pk(it)]; delete NGTXT[pk(it)]; } else NGOPEN[pk(it)] = 1;
-      draw();
-      var rt = document.getElementById('r_' + code); if (rt) rt.focus();
       return;
     }
     if (!it || (verb !== 'OK' && verb !== 'NG')) return;
