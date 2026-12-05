@@ -137,22 +137,28 @@ header{background:#1a4a7a;color:#fff;padding:14px 16px;font-weight:bold}header s
       var value = Object.prototype.hasOwnProperty.call(EDITS, pk(it)) ? EDITS[pk(it)] : shown;
       h.push('<textarea class="bd" style="width:100%;box-sizing:border-box;min-height:280px;font:inherit;font-size:16px" maxlength="2000" id="b_' + it.code + '" data-edit="' + pk(it) + '" aria-label="送る本文">' + e(value) + '</textarea>');
     } else if (!faxOnly) h.push('<div class="bd">' + e(shown || '（本文なし）') + '</div>');
-    if (s[1]) h.push('<div class="rs ' + s[0] + '">' + e(s[1]) + '</div>');
+    if (s[1]) h.push('<div class="rs ' + s[0] + '">' + e(s[1]) + '</div>' + ngbox(it));
     else if (code && it.editable) h.push((!editing && masked(shown).length ? '<div class="rs warn">' + e(masked(shown).join('・')) + ' が残っています。「編集」で直してから送ってください</div>' : '') +
                           '<div class="bt"><button class="ok" data-code="' + code + '" data-verb="OK"' + (!editing && masked(shown).length ? ' disabled' : '') + '>' + (editing ? '直して出し直す（まだ送りません）' : 'OK（送る）') + '</button>' +
                           '<button class="ed" data-code="' + code + '" data-verb="ED">' + (editing ? '編集をやめる' : '編集') + '</button>' +
-                          '<button class="ng" data-code="' + code + '" data-verb="NG">NG（送らない）</button></div>' + ngbox(it, code) + '<div class="ms" id="m_' + code + '"></div>');
+                          '<button class="ng" data-code="' + code + '" data-verb="NG">NG（送らない）</button></div>' + '<div class="ms" id="m_' + code + '"></div>');
     else if (code) h.push('<div class="bt"><button class="ok" data-code="' + code + '" data-verb="OK">OK（送る）</button>' +
-                          '<button class="ng" data-code="' + code + '" data-verb="NG">NG（送らない）</button></div>' + ngbox(it, code) + '<div class="ms" id="m_' + code + '"></div>');
+                          '<button class="ng" data-code="' + code + '" data-verb="NG">NG（送らない）</button></div>' + '<div class="ms" id="m_' + code + '"></div>');
     h.push('<div class="cc">コード ' + e(it.code) + '</div></div>');
     return h.join('');
   }
   // NGの理由の欄（任意・300文字まで。2026-11-15 髙橋さん）。
-  // 2026-12-05 髙橋さん「NGは1回で確定する形に直して」：前は「NG（送らない）」で理由の欄が開くだけで、「NGで確定」をもう一度押すまで
-  //   届かなかった（篠ヶ瀬様 NRKC・MJYD を押したつもりが届かず、承認待ちのまま残った）。NG は1回で確定し、理由は押す前にこの欄へ書く
-  function ngbox(it, code) {
+  // 2026-12-05 髙橋さん「NGは1回で確定する形に直して」→「NGの理由書く前に送信する形になってしまってます」：
+  //   NG は1回押すと確定（前は理由の欄が開くだけで「NGで確定」を押すまで届かず、NRKC・MJYD が承認待ちのまま残った）。
+  //   理由は、NG を押したあとに出るこの欄から別に送る（GAS の op=reason → 依頼/ に verb NGR。Mac が NG の記録に足す）
+  function ngbox(it) {
+    var p = PRESSED[pk(it)] || {};
+    if (p.verb !== 'NG' || p.reason || /^スマホでNG：/.test(it.result || '')) return '';
+    if (NOW && p.at && Date.parse(NOW.replace(' ', 'T')) - Date.parse(String(p.at).replace(' ', 'T')) > 864e5) return '';   // 押してから24時間まで
     var v = Object.prototype.hasOwnProperty.call(NGTXT, pk(it)) ? NGTXT[pk(it)] : '';
-    return '<textarea id="r_' + code + '" data-ngr="' + pk(it) + '" maxlength="300" rows="1" style="width:100%;box-sizing:border-box;margin-top:8px;min-height:40px;font:inherit;font-size:16px" placeholder="NGの理由（任意。書いてから NG を押すと一緒に残ります）" aria-label="NGの理由">' + e(v) + '</textarea>';
+    return '<div class="ngb" style="margin-top:8px"><div class="lb">▼ NGの理由（任意。次から文面を直すのに使います）</div>' +
+      '<textarea id="r_' + it.code + '" data-ngr="' + pk(it) + '" maxlength="300" style="width:100%;box-sizing:border-box;min-height:64px;font:inherit;font-size:16px" placeholder="例：自分で送った／内見の予定が入った／書き出しが違う" aria-label="NGの理由">' + e(v) + '</textarea>' +
+      '<div class="bt"><button class="ed" data-code="' + it.code + '" data-verb="NGR">理由を残す</button></div><div class="ms" id="mr_' + it.code + '"></div></div>';
   }
   function lbl(s) { return s === '送信済み' || s === '反映済み' ? 'dn' : (s === 'NG' || s === '期限切れ' ? 'gr' : 'bad'); }
   function draw() {
@@ -170,7 +176,8 @@ header{background:#1a4a7a;color:#fff;padding:14px 16px;font-weight:bold}header s
       cl.forEach(function (it) {
         h.push('<div class="or"><span class="os ' + lbl(it.status) + '">' + e(it.status) + '</span>' + e(md(it.updated)) + '　' + e(it.team) + '<br>' + e(it.summary) +
                (it.phone && it.phone.result ? '<br><span class="op">スマホ：' + e(it.phone.verb) + ' ' + e(it.phone.result) + '</span>' : '') +
-               (it.status === 'NG' && /^スマホでNG：/.test(it.result || '') ? '<br><span class="op">理由：' + e(it.result.replace(/^スマホでNG：/, '')) + '</span>' : '') + '</div>');
+               (it.status === 'NG' && /^スマホでNG：/.test(it.result || '') ? '<br><span class="op">理由：' + e(it.result.replace(/^スマホでNG：/, '')) + '</span>' : '') +
+               (it.status === 'NG' ? ngbox(it) : '') + '</div>');
       });
       h.push('</div>');
     }
@@ -192,6 +199,17 @@ header{background:#1a4a7a;color:#fff;padding:14px 16px;font-weight:bold}header s
       if (OPEN[pk(it)]) { delete OPEN[pk(it)]; delete EDITS[pk(it)]; } else OPEN[pk(it)] = 1;
       draw();
       var ta = document.getElementById('b_' + code); if (ta) ta.focus();
+      return;
+    }
+    if (it && verb === 'NGR') {   // NG のあとから理由を送る
+      var rt = document.getElementById('r_' + code), mr = document.getElementById('mr_' + code), rs = rt ? rt.value.trim() : '';
+      if (!rs) { if (mr) mr.textContent = '理由を書いてから押してください'; return; }
+      b.disabled = true; BUSY[code] = 1; if (mr) mr.textContent = '送っています…';
+      api({ op: 'reason', code: code, h: it.hash, reason: rs.slice(0, 300) }).then(function (r) {
+        delete BUSY[code];
+        if (r && r.ok) { var pp = PRESSED[pk(it)] || {}; pp.reason = r.reason; PRESSED[pk(it)] = pp; delete NGTXT[pk(it)]; draw(); setTimeout(load, 1500); }
+        else { b.disabled = false; if (mr) mr.textContent = (r && r.error) || '失敗しました'; }
+      }).catch(function (x) { delete BUSY[code]; b.disabled = false; if (mr) mr.textContent = '送れませんでした：' + x.message + '（もう一度押してください）'; });
       return;
     }
     if (!it || (verb !== 'OK' && verb !== 'NG')) return;
