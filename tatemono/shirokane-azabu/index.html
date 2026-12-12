@@ -4,97 +4,83 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>白金・南麻布 26棟</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<title>チラシ配布済みの建物</title>
 <style>
-  :root { --ink:#1f2328; --sub:#59636e; --line:#d8dee4; --bg:#fff; --pin:#d93025; --pin2:#1a73e8; }
+  :root { --ink:#1f2328; --sub:#59636e; --line:#d8dee4; }
   * { box-sizing:border-box; }
-  body { margin:0; font-family:-apple-system,"Hiragino Sans",sans-serif; color:var(--ink); background:var(--bg); }
+  body { margin:0; font-family:-apple-system,"Hiragino Sans",sans-serif; color:var(--ink); background:#fff; }
   header { padding:12px 16px 8px; }
   h1 { font-size:18px; margin:0 0 4px; }
   .sum { font-size:14px; color:var(--sub); }
   .sum b { color:var(--ink); font-size:16px; }
-  #map { height:460px; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
-  .num { background:var(--pin); color:#fff; border:2px solid #fff; border-radius:50%; width:26px; height:26px;
-         line-height:22px; text-align:center; font-size:12px; font-weight:700; box-shadow:0 1px 3px rgba(0,0,0,.4); }
-  .num.ebisu { background:var(--pin2); }
-  .num.on { transform:scale(1.35); }
-  .pop b { font-size:14px; }
-  .pop a { display:inline-block; margin-top:6px; }
+  .legend { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:13px; margin-top:6px; }
+  .legend span::before { content:""; display:inline-block; width:12px; height:12px; border-radius:50%; background:var(--c); margin-right:5px; vertical-align:-1px; }
+  #map { height:480px; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+  .note { font-size:12px; color:var(--sub); padding:8px 16px 0; }
+  .iw b { font-size:14px; } .iw { font-size:13px; line-height:1.6; }
   ul { list-style:none; margin:0; padding:0 16px 24px; }
   li { display:flex; gap:10px; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); cursor:pointer; }
-  li .n { flex:0 0 26px; height:26px; border-radius:50%; background:var(--pin); color:#fff; font-size:12px; font-weight:700;
-          display:flex; align-items:center; justify-content:center; }
-  li .n.ebisu { background:var(--pin2); }
+  li .n { flex:0 0 26px; height:26px; border-radius:50%; color:#fff; font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center; }
   li .t { flex:1; min-width:0; }
   li .name { font-size:15px; font-weight:600; }
   li .addr { font-size:12px; color:var(--sub); }
   li .u { font-size:15px; font-weight:700; white-space:nowrap; }
-  li a { font-size:12px; white-space:nowrap; }
-  .note { font-size:12px; color:var(--sub); padding:8px 16px 0; }
+  #err { display:none; padding:12px 16px; color:#b42318; font-size:14px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>白金・南麻布・麻布十番・恵比寿 26棟</h1>
-  <div class="sum">総戸数 合計 <b id="total"></b>（26棟）</div>
+  <h1>チラシ配布済みの建物</h1>
+  <div class="sum">配布済み <b id="cnt"></b>棟・総戸数 <b id="total"></b>戸</div>
+  <div class="legend" id="legend"></div>
 </header>
 <div id="map"></div>
-<div class="note">ピンの位置は番地（街区）単位のおおよそです。名前の下の「Googleマップ」でその建物をGoogleマップで開きます。</div>
+<div id="err">地図を読み込めませんでした。</div>
+<div class="note">ピンを押すと建物名・総戸数・配布日が出ます。「Googleマップで開く」でアプリが開きます。</div>
 <ul id="list"></ul>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
-const B = [
-  [1,"オーブリオン白金","港区白金5-6-8",11,35.645245,139.727554],
-  [2,"ザ・パークハウス アーバンス白金","港区白金1丁目",45,35.646643,139.731806],
-  [3,"プレイス白金ブライトレジデンス","港区白金1丁目",220,35.644700,139.733000],
-  [4,"ウィーヴプレイス白金（Weave Place）","港区白金3-19-10",49,35.644234,139.730194],
-  [5,"カーサ麻布アネックス","港区南麻布1-27-20",17,35.649600,139.733050],
-  [6,"アジールコート麻布十番","港区南麻布2-1-8",55,35.649487,139.733871],
-  [7,"ライオンズフォーシア白金高輪","港区白金1-11-17",25,35.645702,139.733643],
-  [8,"オザリア麻布十番","港区南麻布1-27-16",17,35.649850,139.733100],
-  [9,"オリオ麻布十番","港区麻布十番4-1-10",94,35.655150,139.737200],
-  [10,"グランスイート南麻布","港区南麻布1-8-13",81,35.650650,139.735850],
-  [11,"ザ・クラス南麻布","港区南麻布1-8-21",204,35.650350,139.736100],
-  [12,"マストライフ麻布十番","港区麻布十番4-1-8",77,35.654850,139.737350],
-  [13,"南麻布ノース","港区南麻布2-5-2",64,35.649650,139.736900],
-  [14,"ブランズ南麻布","港区南麻布1-27-13",30,35.649900,139.732850],
-  [15,"ザ・パークハビオ白金高輪","港区白金1-26-15",65,35.644016,139.733353],
-  [16,"エスペランザ麻布","港区南麻布2-5-14",33,35.649400,139.737150],
-  [17,"オリーブ麻布十番","港区南麻布1-27-17",17,35.649650,139.733300],
-  [18,"イクシクス麻布十番","港区南麻布1-17-5",13,35.650909,139.733856],
-  [19,"麻布十番レジデンス","港区南麻布1-16-3",24,35.651306,139.733673],
-  [20,"グレイス麻布十番","港区麻布十番3-14-1",25,35.652805,139.736389],
-  [21,"エムラヴィータ南麻布","港区南麻布2-12-5",18,35.646812,139.735916],
-  [22,"エンテヴィレ南麻布","港区南麻布2-10-19",20,35.647991,139.735596],
-  [23,"グラントレゾール広尾","渋谷区恵比寿2-38-3",26,35.645599,139.722656],
-  [24,"グランコピエ広尾","渋谷区恵比寿2-36-7",54,35.645750,139.722900],
-  [25,"グレイスコート白金","港区白金5-10-17",58,35.644810,139.724747],
-  [26,"メゾン白金","港区白金5-8-4",11,35.644772,139.726501]
-];
-document.getElementById('total').textContent = B.reduce((s,b)=>s+b[3],0).toLocaleString() + '戸';
-const map = L.map('map', {zoomControl:true});
-L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',
-  {maxZoom:18, attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>'}).addTo(map);
-const gm = b => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(b[1] + ' ' + b[2]);
-const markers = {};
-const list = document.getElementById('list');
-B.forEach(b => {
-  const cls = b[2].startsWith('渋谷') ? ' ebisu' : '';
-  const icon = L.divIcon({className:'', html:`<div class="num${cls}">${b[0]}</div>`, iconSize:[26,26], iconAnchor:[13,13]});
-  const m = L.marker([b[4],b[5]], {icon}).addTo(map)
-    .bindPopup(`<div class="pop"><b>${b[0]}. ${b[1]}</b><br>${b[2]}<br>総戸数 ${b[3]}戸<br><a href="${gm(b)}" target="_blank" rel="noopener">Googleマップで開く</a></div>`);
-  markers[b[0]] = m;
-  const li = document.createElement('li');
-  li.innerHTML = `<div class="n${cls}">${b[0]}</div><div class="t"><div class="name">${b[1]}</div><div class="addr">${b[2]}　<a href="${gm(b)}" target="_blank" rel="noopener">Googleマップ</a></div></div><div class="u">${b[3]}戸</div>`;
-  li.addEventListener('click', e => {
-    if (e.target.tagName === 'A') return;
-    map.setView([b[4],b[5]], 18); m.openPopup();
-    window.scrollTo({top:0, behavior:'smooth'});
+const KEY = "AIzaSyCsosMc6iwkWwy-2DbbDFOmf_JUeG6WjP0";
+const B = [{"n": 1, "name": "オーブリオン白金", "addr": "港区白金5-6-8", "units": 11, "lat": 35.645166, "lng": 139.72793, "kubari": "2026-12-13"}, {"n": 2, "name": "ザ・パークハウス アーバンス白金", "addr": "港区白金1-6-2", "units": 45, "lat": 35.646705, "lng": 139.73176, "kubari": "2026-12-13"}, {"n": 3, "name": "プレイス白金ブライトレジデンス", "addr": "港区白金1-25-25", "units": 220, "lat": 35.644362, "lng": 139.732511, "kubari": "2026-12-13"}, {"n": 4, "name": "ウィーヴプレイス白金", "addr": "港区白金3-19-10", "units": 49, "lat": 35.644119, "lng": 139.730117, "kubari": "2026-12-13"}, {"n": 5, "name": "カーサ麻布アネックス", "addr": "港区南麻布1-27-20", "units": 17, "lat": 35.649873, "lng": 139.734106, "kubari": "2026-12-13"}, {"n": 6, "name": "アジールコート麻布十番", "addr": "港区南麻布2-1-8", "units": 55, "lat": 35.649696, "lng": 139.73424, "kubari": "2026-12-13"}, {"n": 7, "name": "ライオンズフォーシア白金高輪", "addr": "港区白金1-11-17", "units": 25, "lat": 35.645902, "lng": 139.733375, "kubari": "2026-12-13"}, {"n": 8, "name": "オザリア麻布十番", "addr": "港区南麻布1-27-16", "units": 17, "lat": 35.650028, "lng": 139.734305, "kubari": "2026-12-13"}, {"n": 9, "name": "オリオ麻布十番", "addr": "港区麻布十番4-1-10", "units": 94, "lat": 35.655094, "lng": 139.737401, "kubari": "2026-12-13"}, {"n": 10, "name": "グランスイート南麻布", "addr": "港区南麻布1-8-13", "units": 81, "lat": 35.650644, "lng": 139.736535, "kubari": "2026-12-13"}, {"n": 11, "name": "ザ・クラス南麻布", "addr": "港区南麻布1-8-21", "units": 204, "lat": 35.650126, "lng": 139.735757, "kubari": "2026-12-13"}, {"n": 12, "name": "マストライフ麻布十番", "addr": "港区麻布十番4-1-8", "units": 77, "lat": 35.654925, "lng": 139.737263, "kubari": "2026-12-13"}, {"n": 13, "name": "南麻布ノース", "addr": "港区南麻布2-5-2", "units": 64, "lat": 35.650065, "lng": 139.737098, "kubari": "2026-12-13"}, {"n": 14, "name": "ブランズ南麻布", "addr": "港区南麻布1-27-13", "units": 30, "lat": 35.65005, "lng": 139.734061, "kubari": "2026-12-13"}, {"n": 15, "name": "ザ・パークハビオ白金高輪", "addr": "港区白金1-26-15", "units": 65, "lat": 35.643931, "lng": 139.733237, "kubari": "2026-12-13"}, {"n": 16, "name": "エスペランザ麻布", "addr": "港区南麻布2-5-14", "units": 33, "lat": 35.649051, "lng": 139.737095, "kubari": "2026-12-13"}, {"n": 17, "name": "オリーブ麻布十番", "addr": "港区南麻布1-27-17", "units": 17, "lat": 35.649899, "lng": 139.734372, "kubari": "2026-12-13"}, {"n": 18, "name": "イクシクス麻布十番", "addr": "港区南麻布1-17-5", "units": 13, "lat": 35.650821, "lng": 139.73391, "kubari": "2026-12-13"}, {"n": 19, "name": "麻布十番レジデンス", "addr": "港区南麻布1-16-3", "units": 24, "lat": 35.651322, "lng": 139.733716, "kubari": "2026-12-13"}, {"n": 20, "name": "グレイス麻布十番", "addr": "港区麻布十番3-14-1", "units": 25, "lat": 35.652926, "lng": 139.736387, "kubari": "2026-12-13"}, {"n": 21, "name": "エムラヴィータ南麻布", "addr": "港区南麻布2-12-5", "units": 18, "lat": 35.647115, "lng": 139.735966, "kubari": "2026-12-13"}, {"n": 22, "name": "エンテヴィレ南麻布", "addr": "港区南麻布2-10-19", "units": 20, "lat": 35.647686, "lng": 139.735321, "kubari": "2026-12-13"}, {"n": 23, "name": "グラントレゾール広尾", "addr": "渋谷区恵比寿2-38-3", "units": 26, "lat": 35.645483, "lng": 139.722722, "kubari": "2026-12-13"}, {"n": 24, "name": "グランコピエ広尾", "addr": "渋谷区恵比寿2-36-7", "units": 54, "lat": 35.645885, "lng": 139.723396, "kubari": "2026-12-13"}, {"n": 25, "name": "グレイスコート白金", "addr": "港区白金5-10-17", "units": 58, "lat": 35.645027, "lng": 139.724519, "kubari": "2026-12-13"}, {"n": 26, "name": "メゾン白金", "addr": "港区白金5-8-4", "units": 11, "lat": 35.644941, "lng": 139.726978, "kubari": "2026-12-13"}];
+const COLORS = ["#d93025","#1a73e8","#188038","#e37400","#9334e6","#007b83"];
+const days = [...new Set(B.map(b=>b.kubari))].sort();
+const color = d => COLORS[days.indexOf(d) % COLORS.length];
+const md = d => { const [y,m,dd] = d.split("-"); return `${+m}/${+dd}`; };
+document.getElementById("cnt").textContent = B.length;
+document.getElementById("total").textContent = B.reduce((s,b)=>s+b.units,0).toLocaleString();
+document.getElementById("legend").innerHTML = days.map(d=>{
+  const k = B.filter(b=>b.kubari===d);
+  return `<span style="--c:${color(d)}">${md(d)} 配布：${k.length}棟・${k.reduce((s,b)=>s+b.units,0)}戸</span>`;
+}).join("");
+const gm = b => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(b.name + " " + b.addr);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+async function init() {
+  const { Map, InfoWindow } = await google.maps.importLibrary("maps");
+  const { AdvancedMarkerElement, PinElement } = await google.maps.importLibrary("marker");
+  const map = new Map(document.getElementById("map"), { mapId: "DEMO_MAP_ID", gestureHandling: "greedy", clickableIcons: false });
+  const iw = new InfoWindow();
+  const bounds = new google.maps.LatLngBounds();
+  const list = document.getElementById("list");
+  B.forEach(b => {
+    const c = color(b.kubari);
+    const pin = new PinElement({ background: c, borderColor: "#fff", glyphColor: "#fff", glyphText: String(b.n), scale: 0.9 });
+    const m = new AdvancedMarkerElement({ map, position: {lat:b.lat, lng:b.lng}, content: pin, title: b.name });
+    const html = `<div class="iw"><b>${b.n}. ${esc(b.name)}</b><br>${esc(b.addr)}<br>総戸数 ${b.units}戸・${md(b.kubari)} 配布<br><a href="${gm(b)}" target="_blank" rel="noopener">Googleマップで開く</a></div>`;
+    const open = () => { iw.setContent(html); iw.open({ map, anchor: m }); };
+    m.addEventListener("gmp-click", open);
+    bounds.extend(m.position);
+    const li = document.createElement("li");
+    li.innerHTML = `<div class="n" style="background:${c}">${b.n}</div><div class="t"><div class="name">${esc(b.name)}</div><div class="addr">${esc(b.addr)}・${md(b.kubari)} 配布</div></div><div class="u">${b.units}戸</div>`;
+    li.addEventListener("click", () => { map.setZoom(18); map.panTo(m.position); open(); window.scrollTo({top:0, behavior:"smooth"}); });
+    list.appendChild(li);
   });
-  list.appendChild(li);
-});
-map.fitBounds(L.latLngBounds(B.map(b=>[b[4],b[5]])).pad(0.08));
+  map.fitBounds(bounds, 30);
+}
+window.gm_authFailure = () => { document.getElementById("err").style.display = "block"; };
+const s = document.createElement("script");
+s.src = `https://maps.googleapis.com/maps/api/js?key=${KEY}&v=weekly&loading=async&language=ja&region=JP&callback=init`;
+s.async = true;
+s.onerror = window.gm_authFailure;
+document.head.appendChild(s);
 </script>
 </body>
 </html>
