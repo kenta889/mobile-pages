@@ -75,11 +75,39 @@ async function init() {
   });
   map.fitBounds(bounds, 30);
 }
-window.gm_authFailure = () => { document.getElementById("err").style.display = "block"; };
+// Googleマップが読めないとき（キーの不具合など）は国土地理院の地図で出す
+let fellBack = false;
+function fallback() {
+  if (fellBack) return; fellBack = true;
+  const old = document.getElementById("map"), div = document.createElement("div");
+  div.id = "map"; old.replaceWith(div);
+  document.getElementById("list").innerHTML = "";
+  const css = document.createElement("link"); css.rel = "stylesheet";
+  css.href = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"; document.head.appendChild(css);
+  const js = document.createElement("script");
+  js.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js";
+  js.onload = () => {
+    const map = L.map("map");
+    L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", {maxZoom:18, attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>'}).addTo(map);
+    const list = document.getElementById("list");
+    B.forEach(b => {
+      const c = color(b.kubari);
+      const icon = L.divIcon({className:"", html:`<div style="background:${c};color:#fff;border:2px solid #fff;border-radius:50%;width:26px;height:26px;line-height:22px;text-align:center;font-size:12px;font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.4)">${b.n}</div>`, iconSize:[26,26], iconAnchor:[13,13]});
+      const m = L.marker([b.lat,b.lng], {icon}).addTo(map).bindPopup(`<div class="iw"><b>${b.n}. ${esc(b.name)}</b><br>${esc(b.addr)}<br>総戸数 ${b.units}戸・${md(b.kubari)} 配布<br><a href="${gm(b)}" target="_blank" rel="noopener">Googleマップで開く</a></div>`);
+      const li = document.createElement("li");
+      li.innerHTML = `<div class="n" style="background:${c}">${b.n}</div><div class="t"><div class="name">${esc(b.name)}</div><div class="addr">${esc(b.addr)}・${md(b.kubari)} 配布</div></div><div class="u">${b.units}戸</div>`;
+      li.addEventListener("click", () => { map.setView([b.lat,b.lng], 18); m.openPopup(); window.scrollTo({top:0, behavior:"smooth"}); });
+      list.appendChild(li);
+    });
+    map.fitBounds(L.latLngBounds(B.map(b=>[b.lat,b.lng])).pad(0.08));
+  };
+  document.head.appendChild(js);
+}
+window.gm_authFailure = fallback;
 const s = document.createElement("script");
 s.src = `https://maps.googleapis.com/maps/api/js?key=${KEY}&v=weekly&loading=async&language=ja&region=JP&callback=init`;
 s.async = true;
-s.onerror = window.gm_authFailure;
+s.onerror = fallback;
 document.head.appendChild(s);
 </script>
 </body>
