@@ -63,7 +63,7 @@ async function init() {
   B.forEach(b => {
     const c = color(b.kubari);
     const pin = new PinElement({ background: c, borderColor: "#fff", glyphColor: "#fff", glyphText: String(b.n), scale: 0.9 });
-    const m = new AdvancedMarkerElement({ map, position: {lat:b.lat, lng:b.lng}, content: pin, title: b.name });
+    const m = new AdvancedMarkerElement({ map, position: {lat:b.lat, lng:b.lng}, content: pin, title: b.name, gmpClickable: true });
     const html = `<div class="iw"><b>${b.n}. ${esc(b.name)}</b><br>${esc(b.addr)}<br>総戸数 ${b.units}戸・${md(b.kubari)} 配布<br><a href="${gm(b)}" target="_blank" rel="noopener">Googleマップで開く</a></div>`;
     const open = () => { iw.setContent(html); iw.open({ map, anchor: m }); };
     m.addEventListener("gmp-click", open);
