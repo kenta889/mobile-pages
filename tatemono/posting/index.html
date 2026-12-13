@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>ポスティング予定の建物</title>
+<style>
+  :root { --ink:#1f2328; --sub:#59636e; --line:#d8dee4; --todo:#d93025; --done:#188038; --kubari:#9aa0a6; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,"Hiragino Sans",sans-serif; color:var(--ink); background:#fff; }
+  header { padding:12px 16px 8px; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  .sum { font-size:14px; color:var(--sub); }
+  .sum b { color:var(--ink); font-size:16px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:8px; font-size:14px; }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .seg button { border:0; background:#fff; padding:7px 12px; font-size:14px; color:var(--ink); }
+  .seg button.on { background:var(--ink); color:#fff; }
+  .legend { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:12px; color:var(--sub); margin-top:6px; }
+  .legend span::before { content:""; display:inline-block; width:11px; height:11px; border-radius:50%; background:var(--c); margin-right:4px; vertical-align:-1px; }
+  #map { height:440px; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+  #card { display:none; padding:12px 16px; border-bottom:1px solid var(--line); background:#f6f8fa; }
+  #card .nm { font-size:16px; font-weight:700; }
+  #card .ad { font-size:12px; color:var(--sub); margin:2px 0 8px; }
+  #card label.ck { display:flex; align-items:center; gap:8px; font-size:16px; font-weight:600; margin:6px 0; }
+  #card input[type=checkbox] { width:24px; height:24px; }
+  #card textarea { width:100%; min-height:72px; font-size:16px; padding:8px; border:1px solid var(--line); border-radius:8px; }
+  #card .btns { display:flex; gap:8px; margin-top:8px; align-items:center; }
+  #card button.sv { background:var(--ink); color:#fff; border:0; border-radius:8px; padding:9px 16px; font-size:15px; }
+  #card a { font-size:14px; }
+  #card .st { font-size:12px; color:var(--sub); }
+  #ms { font-size:13px; padding:6px 16px; color:var(--sub); min-height:1em; }
+  #ms.err { color:#b42318; }
+  ul { list-style:none; margin:0; padding:0 16px 24px; }
+  li { display:flex; gap:10px; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); cursor:pointer; }
+  li .n { flex:0 0 28px; height:28px; border-radius:50%; color:#fff; font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center; }
+  li .t { flex:1; min-width:0; }
+  li .name { font-size:15px; font-weight:600; }
+  li .addr { font-size:12px; color:var(--sub); }
+  li .memo { font-size:12px; color:#7a4b00; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  li .r { font-size:12px; color:var(--sub); text-align:right; white-space:nowrap; }
+  .em { padding:24px 16px; font-size:15px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ポスティング予定の建物</h1>
+  <div class="sum">リバーサイド麻布から1km・賃料30万円以上の成約がある建物　<b id="cDone">0</b>／<b id="cAll">0</b>棟 回った</div>
+  <div class="row">
+    <span>私は</span>
+    <span class="seg" id="who"><button data-v="髙橋">髙橋</button><button data-v="早瀬">早瀬</button></span>
+    <span class="seg" id="flt"><button data-v="all" class="on">全部</button><button data-v="todo">まだ</button><button data-v="done">回った</button></span>
+  </div>
+  <div class="legend"><span style="--c:var(--todo)">まだ</span><span style="--c:var(--done)">回った</span><span style="--c:var(--kubari)">12/13 チラシ配布済み</span><span style="--c:#1a73e8">リバーサイド麻布</span></div>
+</header>
+<div id="map"></div>
+<div id="card">
+  <div class="nm" id="cNm"></div>
+  <div class="ad" id="cAd"></div>
+  <label class="ck"><input type="checkbox" id="cCk"> 回った</label>
+  <div class="st" id="cSt"></div>
+  <textarea id="cMemo" placeholder="メモ（オートロック・ポストの場所・管理人の有無・投函NGなど）"></textarea>
+  <div class="btns"><button class="sv" id="cSv">保存</button><a id="cGm" target="_blank" rel="noopener">Googleマップで開く</a></div>
+</div>
+<div id="ms"></div>
+<ul id="list"></ul>
+<script>
+const KEY = "AIzaSyCsosMc6iwkWwy-2DbbDFOmf_JUeG6WjP0";
+const B = [{"name": "ザ・パークハウス三田ガーデン", "aka": ["ザ・パークハウス三田ガーデンレジデンス&タワータワー棟", "ザ・パークハウス三田ガーデンレジデンス棟"], "addr": "港区三田5丁目2-22", "lat": 35.647748, "lng": 139.737828, "seiyaku": 5, "max": 80.0, "dist": 90, "id": "p001", "no": 1}, {"name": "イトーピア麻布", "aka": [], "addr": "港区南麻布2丁目8-5", "lat": 35.648803, "lng": 139.735671, "seiyaku": 2, "max": 33.8, "dist": 137, "id": "p002", "no": 2}, {"name": "三田ハウス", "aka": [], "addr": "港区三田5丁目2-18", "lat": 35.646966, "lng": 139.737519, "seiyaku": 1, "max": 32.0, "dist": 140, "id": "p003", "no": 3}, {"name": "パークホームズ南麻布ザレジデンス", "aka": [], "addr": "港区南麻布2丁目", "lat": 35.649418, "lng": 139.735904, "seiyaku": 2, "max": 40.0, "dist": 171, "id": "p004", "no": 4}, {"name": "三田綱町テラス", "aka": [], "addr": "港区三田2丁目19-6", "lat": 35.649411, "lng": 139.738676, "seiyaku": 2, "max": 35.0, "dist": 210, "id": "p005", "no": 5}, {"name": "TsResidence白金高輪", "aka": [], "addr": "港区三田5丁目10-13", "lat": 35.646218, "lng": 139.738058, "seiyaku": 1, "max": 38.0, "dist": 236, "id": "p006", "no": 6}, {"name": "パークコート南麻布", "aka": [], "addr": "港区南麻布1丁目8-16", "lat": 35.650339, "lng": 139.736416, "seiyaku": 2, "max": 57.0, "dist": 249, "id": "p007", "no": 7}, {"name": "バームステージ三田", "aka": [], "addr": "港区三田5丁目15-12", "lat": 35.645941, "lng": 139.736203, "seiyaku": 1, "max": 35.0, "dist": 254, "id": "p008", "no": 8}, {"name": "白金ザ・スカイ E棟", "aka": ["白金ザ・スカイ", "白金ザ・スカイEAST", "白金ザ・スカイE棟", "白金ザ・スカイ東棟", "白金ザ・スカイ西棟"], "addr": "港区白金1丁目2-1", "lat": 35.646231, "lng": 139.735073, "seiyaku": 38, "max": 100.0, "dist": 272, "id": "p009", "no": 9}, {"name": "エスポワール南麻布", "aka": [], "addr": "港区南麻布1丁目13-6", "lat": 35.650509, "lng": 139.734638, "seiyaku": 2, "max": 33.0, "dist": 336, "id": "p010", "no": 10}, {"name": "M・TOWER", "aka": [], "addr": "港区南麻布1丁目", "lat": 35.65117, "lng": 139.737141, "seiyaku": 1, "max": 31.0, "dist": 337, "id": "p011", "no": 11}, {"name": "パークリュクス白金高輪", "aka": [], "addr": "港区三田5丁目", "lat": 35.645355, "lng": 139.738452, "seiyaku": 1, "max": 33.5, "dist": 338, "id": "p012", "no": 12}, {"name": "プライムメゾン三田綱町", "aka": [], "addr": "港区三田2丁目1-41", "lat": 35.651093, "lng": 139.738574, "seiyaku": 1, "max": 48.0, "dist": 359, "id": "p013", "no": 13}, {"name": "白金ザ・スカイ W棟", "aka": ["白金ザ・スカイ"], "addr": "港区白金1丁目2-2", "lat": 35.64604, "lng": 139.733787, "seiyaku": 1, "max": 83.0, "dist": 370, "id": "p014", "no": 14}, {"name": "ドムス南麻布東館", "aka": [], "addr": "港区南麻布1丁目27-31", "lat": 35.649305, "lng": 139.732927, "seiyaku": 2, "max": 100.0, "dist": 386, "id": "p015", "no": 15}, {"name": "三田ガーデンハウス", "aka": [], "addr": "港区三田5丁目", "lat": 35.644625, "lng": 139.73617, "seiyaku": 1, "max": 40.0, "dist": 398, "id": "p016", "no": 16}, {"name": "NPLACE白金", "aka": [], "addr": "港区白金1丁目13-1", "lat": 35.645241, "lng": 139.734105, "seiyaku": 1, "max": 30.3, "dist": 413, "id": "p017", "no": 17}, {"name": "クレストコート白金高輪", "aka": [], "addr": "港区白金1丁目10-3", "lat": 35.646156, "lng": 139.732821, "seiyaku": 4, "max": 44.4, "dist": 434, "id": "p018", "no": 18}, {"name": "錦邸南麻布", "aka": [], "addr": "港区南麻布1丁目16ー7", "lat": 35.651248, "lng": 139.733669, "seiyaku": 1, "max": 38.5, "dist": 455, "id": "p019", "no": 19}, {"name": "ピアース麻布十番", "aka": [], "addr": "港区南麻布1丁目3-17", "lat": 35.651576, "lng": 139.733571, "seiyaku": 1, "max": 40.0, "dist": 489, "id": "p020", "no": 20}, {"name": "麻布ヒルサイドテラス", "aka": [], "addr": "港区南麻布1丁目3-22", "lat": 35.651302, "lng": 139.732995, "seiyaku": 1, "max": 72.0, "dist": 501, "id": "p021", "no": 21}, {"name": "白金タワー", "aka": [], "addr": "港区白金1丁目17-1", "lat": 35.644583, "lng": 139.733467, "seiyaku": 3, "max": 53.0, "dist": 506, "id": "p022", "no": 22}, {"name": "プレミストタワー白金高輪", "aka": [], "addr": "港区高輪1丁目3-2", "lat": 35.643516, "lng": 139.735215, "seiyaku": 2, "max": 63.0, "dist": 538, "id": "p023", "no": 23}, {"name": "コモド南麻布", "aka": [], "addr": "港区南麻布1丁目", "lat": 35.652109, "lng": 139.733366, "seiyaku": 1, "max": 35.0, "dist": 547, "id": "p024", "no": 24}, {"name": "仙台坂オークヒルズ", "aka": [], "addr": "港区麻布十番3丁目11番地12号", "lat": 35.652874, "lng": 139.735279, "seiyaku": 1, "max": 40.0, "dist": 547, "id": "p025", "no": 25}, {"name": "クレア白金高輪", "aka": [], "addr": "港区白金3丁目9ー7", "lat": 35.645829, "lng": 139.731402, "seiyaku": 1, "max": 38.0, "dist": 564, "id": "p026", "no": 26}, {"name": "ザ・パークハウス高輪タワー", "aka": [], "addr": "港区高輪1丁目4-10", "lat": 35.643198, "lng": 139.735405, "seiyaku": 5, "max": 38.0, "dist": 567, "id": "p027", "no": 27}, {"name": "三田聖坂ガーデンレジデンス", "aka": [], "addr": "港区三田4丁目15-1", "lat": 35.645035, "lng": 139.741927, "seiyaku": 3, "max": 69.0, "dist": 567, "id": "p028", "no": 28}, {"name": "シャネックス", "aka": [], "addr": "港区三田4丁目12-14", "lat": 35.64372, "lng": 139.740189, "seiyaku": 1, "max": 85.0, "dist": 572, "id": "p029", "no": 29}, {"name": "Orisay麻布十番", "aka": [], "addr": "港区麻布十番3丁目6-8", "lat": 35.653115, "lng": 139.734687, "seiyaku": 1, "max": 30.0, "dist": 590, "id": "p030", "no": 30}, {"name": "三田ガーデンヒルズ イーストヒル", "aka": ["三田ガーデンヒルズ", "三田ガーデンヒルズEASTHILL", "三田ガーデンヒルズイーストヒル", "三田ガーデンヒルズパークマンション"], "addr": "港区三田1丁目4−60", "lat": 35.652356, "lng": 139.74114, "seiyaku": 30, "max": 330.0, "dist": 602, "id": "p031", "no": 31}, {"name": "三田ガーデンヒルズウエストヒル", "aka": ["三田ガーデンヒルズウェストヒル"], "addr": "港区三田1丁目4ー59", "lat": 35.652919, "lng": 139.740609, "seiyaku": 9, "max": 150.0, "dist": 625, "id": "p032", "no": 32}, {"name": "クイーンハイツ三田", "aka": [], "addr": "港区三田3丁目4-10", "lat": 35.646942, "lng": 139.743855, "seiyaku": 1, "max": 32.0, "dist": 638, "id": "p033", "no": 33}, {"name": "三田ガーデンヒルズサウスヒル", "aka": [], "addr": "港区三田1丁目4番55号", "lat": 35.652328, "lng": 139.742033, "seiyaku": 14, "max": 130.0, "dist": 653, "id": "p034", "no": 34}, {"name": "プリマヴェーラ・ディ・三田", "aka": [], "addr": "港区三田2丁目6ー10", "lat": 35.651369, "lng": 139.743042, "seiyaku": 2, "max": 67.5, "dist": 657, "id": "p035", "no": 35}, {"name": "アトラスタワー白金レジデンシャル", "aka": [], "addr": "港区白金1丁目", "lat": 35.643749, "lng": 139.732011, "seiyaku": 1, "max": 50.0, "dist": 662, "id": "p036", "no": 36}, {"name": "ザ・パークハウス三田タワー", "aka": [], "addr": "港区三田2丁目", "lat": 35.650979, "lng": 139.743457, "seiyaku": 1, "max": 115.0, "dist": 667, "id": "p037", "no": 37}, {"name": "アクシア麻布", "aka": [], "addr": "港区麻布十番2丁目", "lat": 35.654142, "lng": 139.736503, "seiyaku": 1, "max": 37.0, "dist": 668, "id": "p038", "no": 38}, {"name": "三田ガーデンヒルズノースヒル", "aka": [], "addr": "港区三田1丁目4番58号", "lat": 35.65348, "lng": 139.740574, "seiyaku": 30, "max": 190.0, "dist": 678, "id": "p039", "no": 39}, {"name": "パークコート麻布十番三田ガーデン", "aka": [], "addr": "港区三田1丁目7-2", "lat": 35.654167, "lng": 139.739403, "seiyaku": 1, "max": 35.0, "dist": 705, "id": "p040", "no": 40}, {"name": "三田ガーデンヒルズ（三田1-4-57の棟）", "aka": ["三田ガーデンヒルズイーストヒル"], "addr": "港区三田1丁目4-57", "lat": 35.653266, "lng": 139.74173, "seiyaku": 2, "max": 130.0, "dist": 715, "id": "p041", "no": 41}, {"name": "ザ・レジデンス三田", "aka": [], "addr": "港区三田2丁目7-1", "lat": 35.651696, "lng": 139.74364, "seiyaku": 4, "max": 70.0, "dist": 722, "id": "p042", "no": 42}, {"name": "PDスペース386", "aka": [], "addr": "港区南麻布3丁目8", "lat": 35.649103, "lng": 139.729039, "seiyaku": 1, "max": 39.5, "dist": 723, "id": "p043", "no": 43}, {"name": "シティタワー麻布十番", "aka": [], "addr": "港区三田1丁目6-3", "lat": 35.654197, "lng": 139.740574, "seiyaku": 4, "max": 105.0, "dist": 748, "id": "p044", "no": 44}, {"name": "パーク・コート元麻布ヒルトップレジデンス", "aka": [], "addr": "港区元麻布1丁目", "lat": 35.654544, "lng": 139.734034, "seiyaku": 1, "max": 33.0, "dist": 759, "id": "p045", "no": 45}, {"name": "アトラス麻布十番", "aka": [], "addr": "港区三田1丁目6-22", "lat": 35.654964, "lng": 139.737961, "seiyaku": 8, "max": 50.5, "dist": 764, "id": "p046", "no": 46}, {"name": "パークコート麻布十番ザタワー", "aka": ["パークコート麻布十番ザ・タワー"], "addr": "港区三田1丁目7-1", "lat": 35.654897, "lng": 139.739407, "seiyaku": 5, "max": 160.0, "dist": 783, "id": "p047", "no": 47}, {"name": "麻布十番ハイツ", "aka": [], "addr": "港区麻布十番2丁目20-2", "lat": 35.655202, "lng": 139.736748, "seiyaku": 1, "max": 78.0, "dist": 785, "id": "p048", "no": 48}, {"name": "D'グランセ白金", "aka": [], "addr": "港区白金3丁目", "lat": 35.645535, "lng": 139.728281, "seiyaku": 1, "max": 32.0, "dist": 836, "id": "p049", "no": 49}, {"name": "ベルイリーデ麻布", "aka": [], "addr": "港区三田1丁目2-14", "lat": 35.654754, "lng": 139.741436, "seiyaku": 1, "max": 30.5, "dist": 839, "id": "p050", "no": 50}, {"name": "レフィール南麻布", "aka": [], "addr": "港区南麻布4丁目", "lat": 35.649293, "lng": 139.72769, "seiyaku": 1, "max": 235.0, "dist": 847, "id": "p051", "no": 51}, {"name": "ザ・サンメゾン白金台5丁目", "aka": [], "addr": "港区白金5丁目4-13", "lat": 35.645872, "lng": 139.727665, "seiyaku": 1, "max": 63.0, "dist": 877, "id": "p052", "no": 52}, {"name": "ウイン麻布十番ハラビル", "aka": [], "addr": "港区麻布十番2丁目4-1", "lat": 35.656163, "lng": 139.734028, "seiyaku": 1, "max": 38.0, "dist": 930, "id": "p053", "no": 53}, {"name": "プレシス東麻布", "aka": [], "addr": "港区東麻布1丁目", "lat": 35.655302, "lng": 139.742326, "seiyaku": 1, "max": 34.0, "dist": 932, "id": "p054", "no": 54}, {"name": "グランパークハイツ", "aka": [], "addr": "港区芝浦3丁目4-2", "lat": 35.64367, "lng": 139.745724, "seiyaku": 14, "max": 49.0, "dist": 935, "id": "p055", "no": 55}, {"name": "グランドヒルズ元麻布", "aka": [], "addr": "港区元麻布3丁目", "lat": 35.65565, "lng": 139.732219, "seiyaku": 1, "max": 85.0, "dist": 938, "id": "p056", "no": 56}, {"name": "クラッシィスイート・ジオ東麻布", "aka": [], "addr": "港区東麻布1丁目29-13", "lat": 35.655277, "lng": 139.742796, "seiyaku": 1, "max": 32.0, "dist": 953, "id": "p057", "no": 57}, {"name": "パークマンション南麻布", "aka": [], "addr": "港区南麻布4丁目", "lat": 35.648839, "lng": 139.726269, "seiyaku": 1, "max": 150.0, "dist": 969, "id": "p058", "no": 58}, {"name": "Coeurblanc高輪", "aka": [], "addr": "港区高輪2丁目2-26", "lat": 35.639431, "lng": 139.73608, "seiyaku": 1, "max": 32.6, "dist": 972, "id": "p059", "no": 59}];        // 候補 [{id,no,name,aka,addr,lat,lng,seiyaku,max,dist}]
+const K = [{"name": "オーブリオン白金", "lat": 35.645166, "lng": 139.72793, "kubari": "2026-12-13"}, {"name": "ザ・パークハウス アーバンス白金", "lat": 35.646705, "lng": 139.73176, "kubari": "2026-12-13"}, {"name": "プレイス白金ブライトレジデンス", "lat": 35.644362, "lng": 139.732511, "kubari": "2026-12-13"}, {"name": "ウィーヴプレイス白金", "lat": 35.644119, "lng": 139.730117, "kubari": "2026-12-13"}, {"name": "カーサ麻布アネックス", "lat": 35.649873, "lng": 139.734106, "kubari": "2026-12-13"}, {"name": "アジールコート麻布十番", "lat": 35.649696, "lng": 139.73424, "kubari": "2026-12-13"}, {"name": "ライオンズフォーシア白金高輪", "lat": 35.645902, "lng": 139.733375, "kubari": "2026-12-13"}, {"name": "オザリア麻布十番", "lat": 35.650028, "lng": 139.734305, "kubari": "2026-12-13"}, {"name": "オリオ麻布十番", "lat": 35.655094, "lng": 139.737401, "kubari": "2026-12-13"}, {"name": "グランスイート南麻布", "lat": 35.650644, "lng": 139.736535, "kubari": "2026-12-13"}, {"name": "ザ・クラス南麻布", "lat": 35.650126, "lng": 139.735757, "kubari": "2026-12-13"}, {"name": "マストライフ麻布十番", "lat": 35.654925, "lng": 139.737263, "kubari": "2026-12-13"}, {"name": "南麻布ノース", "lat": 35.650065, "lng": 139.737098, "kubari": "2026-12-13"}, {"name": "ブランズ南麻布", "lat": 35.65005, "lng": 139.734061, "kubari": "2026-12-13"}, {"name": "ザ・パークハビオ白金高輪", "lat": 35.643931, "lng": 139.733237, "kubari": "2026-12-13"}, {"name": "エスペランザ麻布", "lat": 35.649051, "lng": 139.737095, "kubari": "2026-12-13"}, {"name": "オリーブ麻布十番", "lat": 35.649899, "lng": 139.734372, "kubari": "2026-12-13"}, {"name": "イクシクス麻布十番", "lat": 35.650821, "lng": 139.73391, "kubari": "2026-12-13"}, {"name": "麻布十番レジデンス", "lat": 35.651322, "lng": 139.733716, "kubari": "2026-12-13"}, {"name": "グレイス麻布十番", "lat": 35.652926, "lng": 139.736387, "kubari": "2026-12-13"}, {"name": "エムラヴィータ南麻布", "lat": 35.647115, "lng": 139.735966, "kubari": "2026-12-13"}, {"name": "エンテヴィレ南麻布", "lat": 35.647686, "lng": 139.735321, "kubari": "2026-12-13"}, {"name": "グラントレゾール広尾", "lat": 35.645483, "lng": 139.722722, "kubari": "2026-12-13"}, {"name": "グランコピエ広尾", "lat": 35.645885, "lng": 139.723396, "kubari": "2026-12-13"}, {"name": "グレイスコート白金", "lat": 35.645027, "lng": 139.724519, "kubari": "2026-12-13"}, {"name": "メゾン白金", "lat": 35.644941, "lng": 139.726978, "kubari": "2026-12-13"}];      // 配布済み [{name,lat,lng,kubari}]
+const CENTER = {"lat": 35.648143, "lng": 139.736956}; // リバーサイド麻布
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const gm = b => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(b.name + " " + b.addr);
+
+// 合言葉 t と保存先 u（Apps Script の /exec）。初回のリンクで受け取り、端末に覚える
+const LS = "posting_v1";
+const U_OK = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{20,}\/exec$/;
+let T = "", U = "";
+(function () {
+  const h = {}; location.hash.replace(/^#/, "").split("&").forEach(kv => { const i = kv.indexOf("="); if (i > 0) h[decodeURIComponent(kv.slice(0, i))] = decodeURIComponent(kv.slice(i + 1)); });
+  if (h.t && h.u) { T = h.t; U = h.u; try { localStorage.setItem(LS, JSON.stringify({ t: T, u: U })); } catch (e) {} history.replaceState(null, "", location.pathname); }
+  else { try { const s = JSON.parse(localStorage.getItem(LS) || "null"); if (s) { T = s.t; U = s.u; } } catch (e) {} }
+})();
+const canSave = /^[A-Za-z0-9]{32}$/.test(T) && U_OK.test(U);
+let WHO = localStorage.getItem(LS + "_who") || "";
+let FLT = "all", ITEMS = {}, SEL = null;
+function msg(s, err) { $("ms").textContent = s || ""; $("ms").className = err ? "err" : ""; }
+function api(q) {
+  const p = ["p=posting_api", "t=" + encodeURIComponent(T)];
+  Object.keys(q || {}).forEach(x => p.push(x + "=" + encodeURIComponent(q[x])));
+  return fetch(U + "?" + p.join("&"), { credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer", redirect: "follow" })
+    .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
+}
+const st = b => ITEMS[b.id] || {};
+const color = b => st(b).done ? "#188038" : "#d93025";
+
+// 地図（Googleマップ。読めないときは国土地理院の地図）を同じ形で扱う
+const M = {};   // id -> {setColor()}
+let mapApi = null;
+function drawAll() {
+  B.forEach(b => { if (M[b.id]) M[b.id].setColor(color(b)); });
+  $("cAll").textContent = B.length;
+  $("cDone").textContent = B.filter(b => st(b).done).length;
+  const list = $("list"); list.innerHTML = "";
+  B.filter(b => FLT === "all" || (FLT === "done") === !!st(b).done).forEach(b => {
+    const s = st(b), li = document.createElement("li");
+    li.innerHTML = `<div class="n" style="background:${color(b)}">${b.no}</div><div class="t"><div class="name">${esc(b.name)}</div><div class="addr">${esc(b.addr)}・${b.dist}m</div>${s.memo ? `<div class="memo">📝 ${esc(s.memo)}</div>` : ""}</div><div class="r">${s.done ? `✓ ${esc(s.by || "")}<br>${esc((s.date || "").slice(5).replace("-", "/"))}` : `成約${b.seiyaku}件<br>最高${b.max}万`}</div>`;
+    li.addEventListener("click", () => { select(b, true); window.scrollTo({ top: 0, behavior: "smooth" }); });
+    list.appendChild(li);
+  });
+  if (SEL) fillCard(SEL);
+}
+function fillCard(b) {
+  const s = st(b);
+  $("card").style.display = "block";
+  $("cNm").textContent = b.no + ". " + b.name;
+  $("cAd").textContent = b.addr + "・リバーサイド麻布から" + b.dist + "m・30万円以上の成約" + b.seiyaku + "件（最高" + b.max + "万円）" + (b.aka.length ? "・別名：" + b.aka.join("／") : "");
+  $("cCk").checked = !!s.done;
+  $("cMemo").value = s.memo || "";
+  $("cSt").textContent = s.done ? `${s.by || ""} が ${s.date || ""} に回った` + (s.updated ? `（最終更新 ${s.updated} ${s.upd_by || ""}）` : "") : (s.updated ? `最終更新 ${s.updated} ${s.upd_by || ""}` : "");
+  $("cGm").href = gm(b);
+}
+function select(b, pan) { SEL = b; fillCard(b); if (pan && mapApi) mapApi.focus(b); }
+function save() {
+  if (!SEL) return;
+  if (!canSave) { msg("保存用のリンクから開いてください（届いたリンクをもう一度開く）", true); return; }
+  if (!WHO) { msg("先に「私は」で名前を選んでください", true); return; }
+  const b = SEL, done = $("cCk").checked, memo = $("cMemo").value.slice(0, 500);
+  $("cSv").disabled = true; msg("保存しています…");
+  api({ op: "save", id: b.id, done: done ? "1" : "0", by: WHO, memo }).then(r => {
+    if (!r.ok) throw new Error(r.error || "保存できませんでした");
+    ITEMS[b.id] = r.item; drawAll(); msg("保存しました（" + b.name + "）");
+  }).catch(e => msg("保存できませんでした：" + e.message + "。電波の良いところでもう一度押してください", true))
+    .finally(() => { $("cSv").disabled = false; });
+}
+function load() {
+  if (!canSave) { msg("見るだけのモードです（チェック・メモは保存用のリンクから開くと使えます）"); drawAll(); return; }
+  api({}).then(r => { if (!r.ok) throw new Error(r.error); ITEMS = r.items || {}; drawAll(); if (!$("ms").classList.contains("err")) msg(""); })
+    .catch(e => { msg("チェックとメモを読めませんでした：" + e.message, true); drawAll(); });
+}
+$("cSv").addEventListener("click", save);
+$("cCk").addEventListener("change", save);
+function setSeg(id, v) { document.querySelectorAll("#" + id + " button").forEach(x => x.classList.toggle("on", x.dataset.v === v)); }
+document.querySelectorAll("#who button").forEach(x => x.addEventListener("click", () => { WHO = x.dataset.v; localStorage.setItem(LS + "_who", WHO); setSeg("who", WHO); msg(""); }));
+document.querySelectorAll("#flt button").forEach(x => x.addEventListener("click", () => { FLT = x.dataset.v; setSeg("flt", FLT); drawAll(); }));
+if (WHO) setSeg("who", WHO);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+
+async function init() {
+  const { Map } = await google.maps.importLibrary("maps");
+  const { AdvancedMarkerElement, PinElement } = await google.maps.importLibrary("marker");
+  const map = new Map($("map"), { mapId: "DEMO_MAP_ID", gestureHandling: "greedy", clickableIcons: false, center: CENTER, zoom: 15 });
+  new google.maps.Circle({ map, center: CENTER, radius: 1000, strokeColor: "#1a73e8", strokeOpacity: .6, strokeWeight: 1, fillOpacity: 0.03, clickable: false });
+  const dot = (bg, size) => { const d = document.createElement("div"); d.style.cssText = `width:${size}px;height:${size}px;border-radius:50%;background:${bg};border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4)`; return d; };
+  new AdvancedMarkerElement({ map, position: CENTER, content: dot("#1a73e8", 16), title: "リバーサイド麻布" });
+  K.forEach(k => new AdvancedMarkerElement({ map, position: { lat: k.lat, lng: k.lng }, content: dot("#9aa0a6", 12), title: k.name + "（配布済み）" }));
+  B.forEach(b => {
+    const pin = new PinElement({ background: color(b), borderColor: "#fff", glyphColor: "#fff", glyphText: String(b.no), scale: 0.85 });
+    const m = new AdvancedMarkerElement({ map, position: { lat: b.lat, lng: b.lng }, content: pin, title: b.name, gmpClickable: true });
+    m.addEventListener("gmp-click", () => select(b, false));
+    M[b.id] = { setColor: c => { pin.background = c; } };
+  });
+  mapApi = { focus: b => { map.setZoom(18); map.panTo({ lat: b.lat, lng: b.lng }); } };
+  drawAll();
+}
+let fellBack = false;
+function fallback() {
+  if (fellBack) return; fellBack = true;
+  const old = $("map"), div = document.createElement("div"); div.id = "map"; old.replaceWith(div);
+  const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"; document.head.appendChild(css);
+  const js = document.createElement("script"); js.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js";
+  js.onload = () => {
+    const map = L.map("map").setView([CENTER.lat, CENTER.lng], 15);
+    L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", { maxZoom: 18, attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>' }).addTo(map);
+    L.circle([CENTER.lat, CENTER.lng], { radius: 1000, color: "#1a73e8", weight: 1, opacity: .6, fillOpacity: .03, interactive: false }).addTo(map);
+    L.circleMarker([CENTER.lat, CENTER.lng], { radius: 8, color: "#fff", weight: 2, fillColor: "#1a73e8", fillOpacity: 1 }).addTo(map).bindTooltip("リバーサイド麻布");
+    K.forEach(k => L.circleMarker([k.lat, k.lng], { radius: 6, color: "#fff", weight: 2, fillColor: "#9aa0a6", fillOpacity: 1 }).addTo(map).bindTooltip(k.name + "（配布済み）"));
+    const icon = (b, c) => L.divIcon({ className: "", html: `<div style="background:${c};color:#fff;border:2px solid #fff;border-radius:50%;width:28px;height:28px;line-height:24px;text-align:center;font-size:12px;font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.4)">${b.no}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] });
+    B.forEach(b => {
+      const m = L.marker([b.lat, b.lng], { icon: icon(b, color(b)), title: b.name }).addTo(map).on("click", () => select(b, false));
+      M[b.id] = { setColor: c => m.setIcon(icon(b, c)) };
+    });
+    mapApi = { focus: b => map.setView([b.lat, b.lng], 18) };
+    drawAll();
+  };
+  document.head.appendChild(js);
+}
+window.gm_authFailure = fallback;
+const s = document.createElement("script");
+s.src = `https://maps.googleapis.com/maps/api/js?key=${KEY}&v=weekly&loading=async&language=ja&region=JP&callback=init`;
+s.async = true; s.onerror = fallback;
+document.head.appendChild(s);
+drawAll(); load();
+</script>
+</body>
+</html>
